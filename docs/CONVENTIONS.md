@@ -1,0 +1,107 @@
+# FineTune for Windows — Shared Conventions (read before writing any file)
+
+Spec: `docs/MASTER_PROMPT.md` (authoritative). Native contract: `src/FineTune.Engine/include/FineTuneEngine.h` (do not change signatures; additive changes only, and document them here).
+
+## Environment reality (updated)
+- Also read `docs/SPEC_V2_ADDENDUM.md` (supersedes where different).
+- C: has ~7.8 GB free; D: is full. Local tool installs are allowed ONLY into `C:\FineTune-Windows\.tools\` (gitignored), NuGet cache in `C:\FineTune-Windows\.nuget\` (set `NUGET_PACKAGES`), total tool footprint ≤ 3 GB. Always keep ≥ 4 GB free on C: (check with `df -h /c`).
+  - .NET 8 SDK: `.tools\dotnet\dotnet.exe` (installed via dotnet-install.ps1 `-Channel 8.0 -InstallDir`). Set `DOTNET_CLI_TELEMETRY_OPTOUT=1`, `DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1`.
+  - llvm-mingw (portable clang, C++20, mingw-w64 Windows SDK headers): `.tools\llvm-mingw\` — used for `-fsyntax-only` checks of Windows engine code (not shipping builds).
+- No MSVC/WDK locally. Old MinGW g++ 6.3 at C:\MinGW (`-std=c++1z`, no `if constexpr`). CI (GitHub Actions) does the shipping build.
+- Portable DSP code (`dsp/`, `loudness/`, `tap/CrossfadeState.h`, `tap/OutputGate.h`, ring buffer) MUST compile with both MSVC C++20 and `g++ -std=c++1z` so it can be verified locally. Use `ft::kPi` from `dsp/MathConstants.h`.
+
+## Native engine (C++20) — `src/FineTune.Engine`
+- Namespace `ft` (sub-namespaces `ft::dsp`, `ft::loudness`, `ft::wasapi`, `ft::tap`, `ft::ddc`, `ft::keys`).
+- Headers `.h`, sources `.cpp`, one class per file pair, file named after class.
+- RT invariant: no alloc / lock / log / COM in `process()` paths. Settings published via `std::atomic<T*>` swap + 500 ms deferred delete (`dsp/DeferredDeleter.h`).
+- Build: `src/FineTune.Engine/CMakeLists.txt` (MSVC, C++20, `/W4`, defines `FINETUNE_ENGINE_EXPORTS`), links `ole32 oleaut32 uuid mmdevapi avrt dxva2 user32 propsys runtimeobject wtsapi32 setupapi`.
+- Tests: `tests/FineTune.Engine.Tests` — self-contained header-only test framework `ft_test.h` (no Catch2 download), CMake target `FineTune.Engine.Tests` + `run_local_tests.sh` that compiles portable tests with g++.
+
+### DSP public API (owned by DSP agent; used by tap/ code)
+```cpp
+namespace ft::dsp {
+  struct BiquadCoeffs { double b0,b1,b2,a1,a2; static BiquadCoeffs unity(); };
+  namespace BiquadMath { BiquadCoeffs peaking(double f,double q,double gainDb,double fs);
+                         BiquadCoeffs lowShelf(...); BiquadCoeffs highShelf(...);
+                         BiquadCoeffs highPass(double f,double q,double fs);
+                         double prewarp(double f,double fsSrc,double fsDst); }
+  class EQProcessor { void prepare(double fs,int channels); void setSettings(const float gainsDb[10], bool enabled); void process(float* interleaved,int frames); };
+  class AutoEQProcessor { prepare; setProfile(const FT_AutoEQProfile*); process; };
+  class SoftLimiter { static void process(float* interleaved,int samples); };
+}
+namespace ft::loudness { class LoudnessEqualizer { prepare; setEnabled; process; };
+                         class LoudnessCompensator { prepare; setEnabled; setVolume(double v); process; }; }
+namespace ft::tap { class OutputGate; class CrossfadeState; class AppDspChain; } // AppDspChain runs stages 1..6 in exact order
+```
+`ft::tap::AppDspChain` (portable, in `tap/AppDspChain.h/.cpp`) is the single entry point the WASAPI tap code calls:
+`prepare(double fs, int inCh, int outCh)`, `setTargetVolume(float linear)`, `setMuted(bool)`, `setEQ(...)`, `setAutoEQ(...)`, `setLoudness(bool comp, bool eq, double deviceVolume)`, `beginCrossfade(...)`, `process(const float* in, float* out, int frames)`, `peak()`.
+
+## App (C# .NET 8, WinUI 3 / Windows App SDK 1.6) — `src/FineTune.App`
+- Root namespace `FineTune`; folders map to namespaces: `FineTune.Interop`, `FineTune.Models`, `FineTune.Services`, `FineTune.ViewModels`, `FineTune.DesignSystem`, `FineTune.Views`, `FineTune.Components`.
+- `<Nullable>enable</Nullable>`, `<LangVersion>latest</LangVersion>`, CommunityToolkit.Mvvm (`ObservableObject`, `[ObservableProperty]`, `[RelayCommand]`).
+- Project file `src/FineTune.App/FineTune.App.csproj` (owned by App-Core agent): `net8.0-windows10.0.22621.0`, `WindowsPackageType=None`, `UseWinUI=true`, `AllowUnsafeBlocks=true`, `SupportedOSPlatformVersion=10.0.20348.0`, packages: Microsoft.WindowsAppSDK, CommunityToolkit.Mvvm, CommunityToolkit.WinUI.Controls.Segmented, H.NotifyIcon.WinUI is NOT used (own `NOTIFYICONDATAW` tray in `Interop/TrayIcon.cs`).
+- Settings path: `%LOCALAPPDATA%\FineTune\settings.json`; AutoEQ cache `%LOCALAPPDATA%\FineTune\AutoEQ\`; CrashGuard journal `%LOCALAPPDATA%\FineTune\active_tapped_pids.json`. Helper: `FineTune.Services.AppPaths`.
+- JSON: System.Text.Json, camelCase property names exactly as in spec §6 (v12 schema), `SettingsManager` with 300 ms debounce, atomic temp+`File.Replace`, `FlushSync()`.
+- App ids: normalized lowercase exe name (`spotify.exe`) or AUMID; compare `StringComparer.OrdinalIgnoreCase`.
+- Engine access ONLY through `FineTune.Services.IAudioEngine` (interface) implemented by `FineTune.Services.NativeAudioEngine` (wraps `Interop/EngineNative.cs`). ViewModels never P/Invoke directly. A `FineTune.Services.FakeAudioEngine` exists for tests/design-time.
+- Tests: `tests/FineTune.App.Tests` xUnit project referencing a `FineTune.Core` source subset? → NO: tests reference `src/FineTune.App/FineTune.App.csproj`'s pure logic via a separate class library `src/FineTune.Core/FineTune.Core.csproj` (`net8.0`, no WinUI) that contains `Models/` + UI-free `Services/` (compiled from `src/FineTune.Core/**`). FineTune.App references FineTune.Core. So: **pure logic lives in `src/FineTune.Core`** (namespaces still `FineTune.Models`, `FineTune.Services`), WinUI/Win32-dependent code lives in `src/FineTune.App`.
+
+## Core model / service names (App-Core agent defines; UI agents consume — read the actual files before use)
+Models: `AudioApp`, `AudioDevice`, `BoostLevel`, `EQPreset` (+`EQPresetCategory`), `EQSettings`, `UserEQPreset`, `AutoEQProfile`, `AutoEQFilter`, `AutoEQCatalogEntry`, `VolumeMapping`, `VolumeState`, `VolumeTier`, `DeviceSelectionMode`, `ShortcutAction`, `KeyBinding`, `VolumeHotkeyStep`, `HudStyle`, `MenuBarIconStyle`, `PopupSize`, `AppearanceMode`, `AppSettings`, `SettingsData` (v12 root).
+Services: `AppPaths`, `SettingsManager`, `IAudioEngine`, `NativeAudioEngine` (App), `FakeAudioEngine`, `AudioEngineCoordinator` (priority auto-switch state machine, EchoTracker, pendingAutoSwitch, input lock), `AutoEQFetcher`, `AutoEQParser`, `AutoEQProfileManager` (3-tier fuzzy search), `TargetAppResolver`, `ShortcutsRegistry`, `UrlHandler`, `UpdateManager`, `BluetoothDeviceMonitor` (App), `SingleInstanceService` (App, named pipe `FineTune.SingleInstance`), `LaunchAtLoginService` (App), `ToastService` (App).
+
+## Design tokens (spec §6) — `src/FineTune.App/DesignSystem/DesignTokens.cs` + `ThemeResources.xaml` (owned by UI-Popup agent)
+
+## File ownership (avoid collisions)
+| Area | Owner |
+|---|---|
+| `src/FineTune.Engine/dsp`, `loudness`, `tap/{OutputGate,CrossfadeState,AppDspChain,SpscRingBuffer,DriftCompensator}`, `tests/FineTune.Engine.Tests` | DSP agent |
+| `src/FineTune.Engine/{wasapi,ddc,keys,src}`, remaining `tap/*`, `CMakeLists.txt`, `FineTuneEngine.def` | Engine-Win agent |
+| `src/FineTune.VirtualSink/**` | Driver agent |
+| `src/FineTune.Core/**`, `src/FineTune.App/{Interop,Services}`, `FineTune.App.csproj`, `tests/FineTune.App.Tests/**`, `FineTune.sln` | App-Core agent |
+| `src/FineTune.App/{DesignSystem,Components,ViewModels/TrayPopupViewModel*,ViewModels/DeviceInspectorViewModel*,Views/TrayPopupWindow*}` | UI-Popup agent |
+| `src/FineTune.App/{App.xaml*,Program.cs,Views/Settings*,Views/*Hud*,ViewModels/SettingsViewModel*,ViewModels/HudViewModel*,TrayIconCoordinator*}` , `app.manifest`, `Assets/` | Shell agent |
+| `.github/`, `README.md`, `LICENSE`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `THIRD_PARTY_NOTICES.md`, `Directory.Build.props`, `.editorconfig`, `.clang-format`, `.clang-tidy`, `.gitattributes`, `.gitignore`, `.lycheeignore`, `assets/`, `guide/`, `packaging/`, `scripts/`, `docs/architecture.md`, `docs/BUILDING.md` (`installer/` deleted: Velopack replaces Inno Setup) | Release agent |
+
+## Build, packaging and release contract (Release agent; CI and scripts rely on these)
+- **SPDX header** on every `.c/.cpp/.h/.hpp/.cs/.xaml/.ps1/.sh/.mjs` under `src/`, `tests/`, `scripts/` (first 15 lines): `SPDX-License-Identifier: GPL-3.0-or-later` **and** `Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.` Checked by `pwsh scripts/verify-licenses.ps1` (CI job `license-and-notices`). Every NuGet `PackageReference` must be named in `THIRD_PARTY_NOTICES.md` (add a section when you add a package).
+- **Native build**: CI configures the **top-level `CMakeLists.txt`** with `cmake -S . -B build/engine/<arch>/<config> -G Ninja -DCMAKE_BUILD_TYPE=<config> -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DFINETUNE_BUILD_TESTS=ON -DBUILD_TESTING=ON` (+ `-DFINETUNE_VERSION=x.y.z` in releases) inside an MSVC dev environment for `amd64` or `amd64_arm64` (cross). The engine must therefore: build for x64 and ARM64 with `/W4` clean under `/WX`; register `FineTune.Engine.Tests` with `add_test` when `FINETUNE_BUILD_TESTS` is ON; use `FINETUNE_VERSION` (if defined) for the DLL version resource. ctest runs only on x64 (`--output-junit`); every `FT_API` function in `FineTuneEngine.h` must be exported unmangled (checked with `dumpbin`). clang-tidy (`.clang-tidy`) runs on `src/FineTune.Engine/{dsp,loudness,tap}/*.cpp` from `compile_commands.json`.
+- **Managed build**: CI runs `dotnet build FineTune.sln -c Release -p:Platform=x64|ARM64 -p:FineTuneEngineBinDir=<dir containing FineTune.Engine.dll, no trailing slash>` then `dotnet format FineTune.sln --verify-no-changes --no-restore` and `dotnet test tests/FineTune.App.Tests --collect "XPlat Code Coverage"`. So: `FineTune.sln` must define solution platforms **x64 and ARM64**; `FineTune.App.csproj` must accept `Platform=ARM64` / `RuntimeIdentifier=win-arm64`, set `<AssemblyName>FineTune</AssemblyName>`, and copy `$([MSBuild]::EnsureTrailingSlash('$(FineTuneEngineBinDir)'))FineTune.Engine.dll` to the output when the property is set (and not fail when it is not set); the test project references only `FineTune.Core` and includes `coverlet.collector`.
+- **Release packaging** (`scripts/package-release.ps1`, used by `release.yml`): `dotnet publish src/FineTune.App/FineTune.App.csproj -c Release -r win-<arch> --self-contained true -p:Platform=<x64|ARM64> -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -p:PublishReadyToRun=true`, then Velopack `vpk pack --packId lekhanpro.FineTune --mainExe FineTune.exe --channel win (x64) | win-arm64 (arm64)`. The app must call `VelopackApp.Build().Run()` first in `Main` (with an `OnBeforeUninstallFastCallback` that runs the CrashGuard orphan cleanup) and must **not** override the Velopack channel (the packaged channel selects the right per-architecture feed); `UpdateManager` uses `new GithubSource("https://github.com/lekhanpro/FineTune-Windows", null, false)`. Velopack installs to `%LOCALAPPDATA%\lekhanpro.FineTune` (distinct from the settings root `%LOCALAPPDATA%\FineTune`). `vpk` is pinned to the `Velopack` PackageReference version.
+- **Versioning**: single source `FineTuneVersion` in `Directory.Build.props` (default `Version`); releases stamp it plus `FILEVERSION`/`PRODUCTVERSION`/`"FileVersion"`/`"ProductVersion"` and `#define *_VER_{MAJOR,MINOR,BUILD,REV,STR}` in `.rc` files under `src/FineTune.Engine` and `src/FineTune.VirtualSink`.
+- **Driver in releases**: `msbuild src/FineTune.VirtualSink/FineTuneVirtualSink.sln /p:Configuration=Release /p:Platform=x64|ARM64`; the package (`*.inf`, `*.sys`, `*.cat`, `*.cer`, `FineTuneSinkSetup.exe`) is collected from `**/<Platform>/Release/`.
+- **Icons**: `assets/icon.{svg,png,ico}` are generated by `node scripts/generate-icons.mjs` (CI checks with `--check`); the Shell agent may copy them into `src/FineTune.App/Assets/`.
+- C-ABI changes by the Release agent: **none**.
+
+## App-Core additions (documented per the additive-change rule)
+- Full consumer API for UI agents: `docs/CORE_API.md` (composition root, bindings table, generated signature index).
+- `FineTuneEngine.h` is unchanged. Managed mirrors: `src/FineTune.App/Interop/EngineNative.cs` (LibraryImport of every FT_* export, `[UnmanagedCallersOnly]` callbacks, `EngineNative.ValidateLayouts()` size check).
+- New Core types: `UpdateCoordinator` (spec "UpdateManager"; renamed to avoid `Velopack.UpdateManager`), `IUpdateService`, `UpdateInfo`/`UpdateCheckResult`/`UpdateState`, `RelativeTimeFormatter`, `ILaunchAtLoginService`, `INotificationService`, `IBluetoothDeviceMonitor`, `BluetoothDefaults`.
+- New App types: `DispatcherQueueDispatcher`, `NativeAudioEngine`, `BluetoothDeviceMonitor`, `SingleInstanceService` (+ `ActivationArguments`; mutex `Local\FineTune.SingleInstance`, pipe `FineTune.SingleInstance.<domain_user>`), `LaunchAtLoginService` (`--background` argument), `ToastService`, `GlobalHotkeyService`, `WindowsForegroundAppProvider`, `AppIconService`, `VelopackUpdateService`; Interop `Win32`, `TrayIcon`, `CoreAudioInterop`.
+- settings.json additive keys: `appSettings.automaticUpdateChecks`, `appSettings.lastUpdateCheck`.
+- App assembly name `FineTune` (FineTune.exe), Platforms `x64;ARM64`, RIDs `win-x64;win-arm64`; engine DLL is copied from `build/engine/<x64|arm64>/<Configuration>/` when present.
+
+## Native engine implementation notes (Engine-Win agent)
+No signature in `FineTuneEngine.h` was changed. Behavioural clarifications of the contract:
+- `FT_EnumerateDevices` / `FT_EnumerateSessions` invoke the callback synchronously **on the caller's thread** with event `FT_DEVEVT_ADDED` / `FT_SESSEVT_ADDED`; all other callbacks run on the single engine callback-dispatcher thread.
+- Sessions are reported per app group per endpoint (`pid` = root pid of the process tree, key `pid|deviceUid`). Sessions that render into the FineTune Audio Sink (Tier A) report the tap's primary destination as `deviceUid`. The System Sounds session is reported with `appId = "@systemsounds"`, `pid = 0`, `isSystemSounds = 1` (eConsole default render endpoint only; FT_SetSystemSoundsVolume targets the same session). Packaged apps use their Start-menu name (shell:AppsFolder\<AUMID>) or a resolved session display name; sessions of exited processes are dropped promptly (process-exit waits). Capture endpoints are inspected through PKEY_AudioEngine_DeviceFormat only (no IAudioClient activation, so listing devices never trips the microphone privacy indicator; `exclusiveInUse` is always 0 for inputs).
+- `FT_GetSupportedSampleRates`: `*count` in = capacity of `rates`, out = number written.
+- `FT_SetAppState` / `FT_SetGlobalDspSettings` / `FT_SetDeviceAutoEQ` / software-tier `FT_SetDeviceVolume`/`FT_SetDeviceMute` return `FT_E_DRIVER_REQUIRED` in Tier B when the request needs the DSP engine; the state is still stored and everything possible (session volume x^2, mute, single-device routing) is applied.
+- `FT_GetAppPeak` / `FT_GetDevicePeak` never block on the engine worker: they return a cached value refreshed every 33 ms while polled (first call returns 0).
+- `FT_PlayVolumeFeedback` returns `FT_OK` when throttled (0.15 s).
+- `FT_IsVirtualSinkInstalled` works before `FT_Initialize` (standalone probe).
+- `FT_Shutdown` must not be called from inside an engine callback (returns `FT_E_FAIL`).
+- Link libraries additionally include `winmm` (PlaySound) and `version` (FileDescription lookup).
+- CMake: version comes from `-DFINETUNE_VERSION` (alias `FT_VERSION`), else `FineTuneVersion` in `Directory.Build.props`; it is passed to `src/FineTuneEngine.rc` as `FT_VER_{MAJOR,MINOR,PATCH,BUILD,STRING}` (the `.rc` `#define` defaults are what `package-release.ps1 -StampVersion` rewrites). Top level: `FINETUNE_BUILD_TESTS` (alias `FT_BUILD_TESTS`); `CMAKE_COMPILE_WARNING_AS_ERROR=ON` also turns on `FT_WARNINGS_AS_ERRORS` (`/WX`). C++-only flags are wrapped in `$<COMPILE_LANGUAGE:CXX>` so rc.exe never sees them.
+- mingw-w64 lacks a full `IAudioMeterInformation` definition: `src/Platform.h` declares it under `#if defined(__MINGW32__)`. Process-loopback activation structs, `IPolicyConfig`, `IAudioPolicyConfigFactory`, dxva2 and combase entry points are declared/resolved locally so MSVC and llvm-mingw share one code path.
+
+## Shell-app notes (Program / App / tray / media-key routing)
+- C-ABI changes: **none**. Composition contract with the other shell / popup areas: `docs/SHELL_APP_API.md`.
+- `FineTune.App.csproj` now defines `DISABLE_XAML_GENERATED_MAIN` (Program.cs owns `Main`: Velopack first, `--cleanup-orphans`, single instance, XAML bootstrap).
+- `MediaKeyRouter` owns the `ShortcutsRegistry.ActionInvoked → AudioEngineCoordinator.ExecuteShortcut` wiring and routes `VolumeHudRequested` to `HudController` (+ tray device flash). Do not wire shortcuts elsewhere.
+- `TrayIconCoordinator` keeps its GDI / menu P/Invokes private (nested `Gdi` class) instead of extending `Interop/Win32.cs`.
+- `App` sets `DispatcherShutdownMode.OnExplicitShutdown`; only Quit ends the process (FlushSync + FT_Shutdown via `coord.Stop()`). On WM_QUERYENDSESSION the engine is stopped and restarted after 20 s if the session end was cancelled.
+
+## Shell-hud notes (volume HUD)
+- C-ABI changes: **none**. API for the composition root: `docs/SHELL_HUD_API.md`.
+- Never-activated WinUI `Window`s must call `Bindings.Initialize()` after `InitializeComponent()` (generated `Window` x:Bind code only initializes on `Window.Activated`).

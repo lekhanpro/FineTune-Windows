@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
+#
+# FineTune for Windows — .gitignore
+
+## Local toolchains and caches (see docs/CONVENTIONS.md)
+/.tools/
+/.nuget/
+
+## Build output (CMake / MSBuild / dotnet)
+/build/
+/build-*/
+/build-local/
+/out/
+/publish/
+/dist/
+/artifacts/
+/Releases/
+/TestResults/
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+ARM64/
+[Ll]og/
+*.tlog
+*.lastbuildstate
+*.idb
+*.ilk
+*.iobj
+*.ipdb
+*.pdb
+*.obj
+*.o
+*.exe
+*.dll
+*.lib
+*.exp
+*.a
+*.so
+*.pch
+*.ipch
+
+## CMake
+CMakeFiles/
+CMakeCache.txt
+CMakeUserPresets.json
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+install_manifest.txt
+compile_commands.json
+_deps/
+.cmake/
+
+## Visual Studio / VS Code / Rider
+.vs/
+*.user
+*.userosscache
+*.suo
+*.sln.docstates
+*.userprefs
+*.VC.db
+*.VC.opendb
+*.aps
+*.ncb
+*.sdf
+*.opensdf
+ipch/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.idea/
+*.sln.iml
+launchSettings.local.json
+
+## .NET / NuGet
+project.lock.json
+project.fragment.lock.json
+*.nupkg
+*.snupkg
+/packages/
+**/packages/*
+!**/packages/build/
+.nuget/
+*.nuget.props
+*.nuget.targets
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+coverage*.json
+coverage*.xml
+
+## WinUI / Windows App SDK / MSIX
+AppPackages/
+BundleArtifacts/
+Package.StoreAssociation.xml
+*.appx
+*.appxbundle
+*.appxupload
+*.msix
+*.msixbundle
+*.msixupload
+*.pfx
+*.cer
+
+## WDK driver build
+*.sys
+*.cat
+*.cdf
+*.tmf
+*.pdb
+*.inf.tmp
+/src/FineTune.VirtualSink/**/x64/
+/src/FineTune.VirtualSink/**/ARM64/
+/src/FineTune.VirtualSink/packages/
+
+## Velopack (vpk) local output
+/.vpk/
+*.Setup.exe
+
+## Local test binaries (run_local_tests.sh / MinGW)
+/tests/FineTune.Engine.Tests/*.exe
+/tests/FineTune.Engine.Tests/out/
+
+## OS / editor junk
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+*~
+*.swp
+*.bak
+*.orig
+*.rej
+
+## Secrets — never commit
+*.snk
+.env
+.env.*
+secrets.json

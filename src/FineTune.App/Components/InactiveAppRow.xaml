@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
+<!--
+  Pinned app that is not running (spec §6 Apps Section, Normal Mode): dimmed identity (icon + name) with a
+  "Not running" state badge, but every control stays live so volume, mute, boost, routing and EQ can be configured
+  before the app launches. Same column layout as AppRow (the VU column is kept empty so rows align).
+-->
+<UserControl
+    x:Class="FineTune.Components.InactiveAppRow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:c="using:FineTune.Components"
+    xmlns:ds="using:FineTune.DesignSystem"
+    IsTabStop="False"
+    HorizontalAlignment="Stretch"
+    HorizontalContentAlignment="Stretch">
+
+    <StackPanel Spacing="4">
+        <Border
+            x:Name="RowSurface"
+            Style="{StaticResource FineTuneRowBorderStyle}"
+            ds:RowHover.IsEnabled="True"
+            ds:RowHover.IsHighlighted="{x:Bind ViewModel.IsKeyboardFocused, Mode=OneWay, FallbackValue=False}"
+            Tapped="OnRowTapped">
+            <Grid ColumnSpacing="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Column 0: VU column kept empty (no audio while the app is not running). -->
+
+                <Grid
+                    Grid.Column="1"
+                    Width="{StaticResource FineTuneRowButtonSize}"
+                    Height="{StaticResource FineTuneRowButtonSize}"
+                    VerticalAlignment="Center"
+                    Opacity="{x:Bind ViewModel.RowOpacity, Mode=OneWay, FallbackValue=1}">
+                    <Image
+                        x:Name="IconImage"
+                        Width="{StaticResource FineTuneAppIconSize}"
+                        Height="{StaticResource FineTuneAppIconSize}"
+                        Stretch="Uniform"
+                        Visibility="Collapsed" />
+                    <TextBlock x:Name="IconFallback" Style="{StaticResource FineTuneGlyphTextStyle}" FontSize="16" />
+                </Grid>
+
+                <StackPanel
+                    Grid.Column="2"
+                    VerticalAlignment="Center"
+                    Opacity="{x:Bind ViewModel.RowOpacity, Mode=OneWay, FallbackValue=1}">
+                    <TextBlock
+                        Style="{StaticResource FineTuneRowTitleTextStyle}"
+                        Text="{x:Bind ViewModel.DisplayName, Mode=OneWay}"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.DisplayName, Mode=OneWay}" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Border
+                            Padding="5,0,5,1"
+                            VerticalAlignment="Center"
+                            CornerRadius="{StaticResource FineTuneCapsuleCornerRadius}"
+                            Background="{ThemeResource FineTuneBadgeBrush}"
+                            BorderBrush="{ThemeResource FineTuneHairlineBrush}"
+                            BorderThickness="1"
+                            Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.HasStatusText), Mode=OneWay, FallbackValue=Collapsed}">
+                            <TextBlock
+                                FontSize="10"
+                                Foreground="{ThemeResource FineTuneTextSecondaryBrush}"
+                                Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" />
+                        </Border>
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Style="{StaticResource FineTuneRowSubtitleTextStyle}"
+                            Text="{x:Bind ViewModel.RoutingSubtitle, Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.RoutingSubtitle, Mode=OneWay}"
+                            Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.HasRoutingSubtitle), Mode=OneWay, FallbackValue=Collapsed}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <c:MuteButton
+                    Grid.Column="3"
+                    VerticalAlignment="Center"
+                    IsMuted="{x:Bind ViewModel.IsMuted, Mode=OneWay, FallbackValue=False}"
+                    Volume="{x:Bind ViewModel.Volume, Mode=OneWay, FallbackValue=1}"
+                    Command="{x:Bind ViewModel.ToggleMuteCommand, Mode=OneWay}" />
+
+                <c:LiquidGlassSlider
+                    Grid.Column="4"
+                    VerticalAlignment="Center"
+                    Width="{StaticResource FineTuneRowSliderWidth}"
+                    Minimum="0"
+                    Maximum="1"
+                    Value="{x:Bind ViewModel.Volume, Mode=TwoWay}"
+                    IsMuted="{x:Bind ViewModel.IsMuted, Mode=OneWay, FallbackValue=False}"
+                    AutomationProperties.Name="{x:Bind ViewModel.DisplayName, Mode=OneWay}"
+                    DragStarted="OnVolumeDragStarted"
+                    DragCompleted="OnVolumeDragCompleted" />
+
+                <c:EditablePercentage
+                    Grid.Column="5"
+                    VerticalAlignment="Center"
+                    Minimum="0"
+                    Maximum="100"
+                    Percent="{x:Bind ViewModel.VolumePercent, Mode=OneWay, FallbackValue=0}"
+                    DisplayText="{x:Bind ViewModel.PercentText, Mode=OneWay}"
+                    IsMuted="{x:Bind ViewModel.IsMuted, Mode=OneWay, FallbackValue=False}"
+                    PercentCommitted="OnPercentCommitted" />
+
+                <c:BoostChevrons
+                    x:Name="BoostControl"
+                    Grid.Column="6"
+                    VerticalAlignment="Center"
+                    Boost="{x:Bind ViewModel.Boost, Mode=TwoWay}"
+                    IsAvailable="{x:Bind ViewModel.IsBoostAvailable, Mode=OneWay, FallbackValue=False}"
+                    BoostChanged="OnBoostChanged" />
+
+                <c:DevicePicker
+                    Grid.Column="7"
+                    VerticalAlignment="Center"
+                    ViewModel="{x:Bind ViewModel.DevicePicker, Mode=OneWay}" />
+
+                <Button
+                    Grid.Column="8"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource FineTuneIconButtonStyle}"
+                    Content="{x:Bind ViewModel.EQToggleGlyph, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.ToggleEQCommand, Mode=OneWay}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.EQToolTip, Mode=OneWay}"
+                    AutomationProperties.Name="{x:Bind ViewModel.EQToolTip, Mode=OneWay}" />
+            </Grid>
+        </Border>
+
+        <c:EQPanel
+            x:Name="EQHost"
+            x:Load="{x:Bind ViewModel.IsEQExpanded, Mode=OneWay}"
+            Margin="8,0,8,4"
+            ViewModel="{x:Bind ViewModel.EQ, Mode=OneWay}" />
+    </StackPanel>
+</UserControl>

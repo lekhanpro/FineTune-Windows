@@ -1,0 +1,54 @@
+{
+    "##": [
+        "SPDX-License-Identifier: GPL-3.0-or-later",
+        "Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.",
+        "Scoop manifest template for FineTune for Windows. release.yml replaces {{VERSION}}, {{SHA256_X64}} and",
+        "{{SHA256_ARM64}} and commits the result to lekhanpro/scoop-bucket as bucket/finetune.json."
+    ],
+    "version": "{{VERSION}}",
+    "description": "Per-app volume, EQ, boost, AutoEQ and output routing for Windows (port of FineTune for macOS).",
+    "homepage": "https://github.com/lekhanpro/FineTune-Windows",
+    "license": "GPL-3.0-or-later",
+    "notes": [
+        "FineTune runs in the system tray. Per-app EQ, boost, AutoEQ, loudness and multi-device output need the",
+        "optional FineTune Audio Sink driver, see https://github.com/lekhanpro/FineTune-Windows#install",
+        "Settings live in %LOCALAPPDATA%\\FineTune. This portable build does not self-update; use 'scoop update finetune'."
+    ],
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/lekhanpro/FineTune-Windows/releases/download/v{{VERSION}}/FineTune-{{VERSION}}-win-x64-portable.zip",
+            "hash": "{{SHA256_X64}}"
+        },
+        "arm64": {
+            "url": "https://github.com/lekhanpro/FineTune-Windows/releases/download/v{{VERSION}}/FineTune-{{VERSION}}-win-arm64-portable.zip",
+            "hash": "{{SHA256_ARM64}}"
+        }
+    },
+    "pre_uninstall": [
+        "Get-Process -Name FineTune -ErrorAction SilentlyContinue | Where-Object { $_.Path -like \"$dir\\*\" } | Stop-Process -Force",
+        "Start-Process -FilePath \"$dir\\FineTune.exe\" -ArgumentList '--cleanup-orphans' -Wait -WindowStyle Hidden -ErrorAction SilentlyContinue"
+    ],
+    "bin": "FineTune.exe",
+    "shortcuts": [
+        [
+            "FineTune.exe",
+            "FineTune"
+        ]
+    ],
+    "checkver": {
+        "github": "https://github.com/lekhanpro/FineTune-Windows"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/lekhanpro/FineTune-Windows/releases/download/v$version/FineTune-$version-win-x64-portable.zip"
+            },
+            "arm64": {
+                "url": "https://github.com/lekhanpro/FineTune-Windows/releases/download/v$version/FineTune-$version-win-arm64-portable.zip"
+            }
+        },
+        "hash": {
+            "url": "$baseurl/SHA256SUMS.txt"
+        }
+    }
+}

@@ -1,0 +1,78 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    FineTune.App — WinUI 3 (Windows App SDK 1.6) unpackaged tray application.
+    Pure logic lives in ../FineTune.Core (net8.0); this project holds WinUI / Win32 / P/Invoke code.
+    Native engine: FineTune.Engine.dll is copied from ..\..\build\engine\<arch>\<Configuration>\ when present
+    (CMake output: x64 or arm64). CI builds the engine first (see .github/workflows/ci.yml).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.22621.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.20348.0</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>10.0.20348.0</SupportedOSPlatformVersion>
+    <RootNamespace>FineTune</RootNamespace>
+    <AssemblyName>FineTune</AssemblyName>
+    <ApplicationManifest Condition="Exists('app.manifest')">app.manifest</ApplicationManifest>
+    <ApplicationIcon Condition="Exists('Assets\FineTune.ico')">Assets\FineTune.ico</ApplicationIcon>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- LibraryImport source generator + no runtime marshalling surprises. -->
+    <DisableRuntimeMarshalling>false</DisableRuntimeMarshalling>
+    <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
+    <PublishTrimmed>false</PublishTrimmed>
+    <DefaultLanguage>en-US</DefaultLanguage>
+    <!-- CA1416: Windows-only APIs are fine (TFM is windows). -->
+    <NoWarn>$(NoWarn);CA1416;CS1591</NoWarn>
+    <!-- Program.cs provides Main (Velopack hooks, cleanup-orphans switch, single instance) — Shell agent. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <FineTuneEngineArch Condition="'$(Platform)' == 'ARM64' or '$(RuntimeIdentifier)' == 'win-arm64'">arm64</FineTuneEngineArch>
+    <FineTuneEngineArch Condition="'$(FineTuneEngineArch)' == ''">x64</FineTuneEngineArch>
+    <FineTuneEngineDir>$(MSBuildThisFileDirectory)..\..\build\engine\$(FineTuneEngineArch)\$(Configuration)\</FineTuneEngineDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250602001" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.1742" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.Segmented" Version="8.2.250402" />
+    <PackageReference Include="Velopack" Version="0.0.1298" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FineTune.Core\FineTune.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Native engine (optional at build time; the app runs in degraded mode without it). -->
+  <ItemGroup Condition="Exists('$(FineTuneEngineDir)FineTune.Engine.dll')">
+    <None Include="$(FineTuneEngineDir)FineTune.Engine.dll" Link="FineTune.Engine.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(FineTuneEngineDir)FineTune.Engine.pdb" Link="FineTune.Engine.pdb" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" Condition="Exists('$(FineTuneEngineDir)FineTune.Engine.pdb')" />
+  </ItemGroup>
+
+  <Target Name="FineTuneReportEngine" BeforeTargets="Build">
+    <Message Importance="high" Text="FineTune.Engine.dll: $(FineTuneEngineDir)FineTune.Engine.dll" Condition="Exists('$(FineTuneEngineDir)FineTune.Engine.dll')" />
+    <Message Importance="high" Text="FineTune.Engine.dll not found in $(FineTuneEngineDir) — build the engine first (cmake) for a functional app." Condition="!Exists('$(FineTuneEngineDir)FineTune.Engine.dll')" />
+  </Target>
+
+  <!-- Assets (owned by the Shell agent). -->
+  <ItemGroup>
+    <Content Include="Assets\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

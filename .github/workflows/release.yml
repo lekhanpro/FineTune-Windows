@@ -1,0 +1,401 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
+#
+# FineTune for Windows: release pipeline.
+#
+# Trigger: push a tag vX.Y.Z (or vX.Y.Z-suffix), or run manually with a tag + prerelease flag.
+#
+#   version   Resolves and validates the version from the tag.
+#   driver    Builds the optional FineTune Virtual Sink driver package per architecture
+#             (continue-on-error: the driver is optional, FineTune runs driverless without it).
+#   package   Per architecture (x64, arm64): stamps the version (Directory.Build.props, .rc files,
+#             -DFINETUNE_VERSION, vpk --packVersion), builds the engine (/W4 /WX), runs the native
+#             tests (x64) and the managed tests, publishes self-contained, signs when a certificate
+#             is configured, and runs scripts/package-release.ps1 -> Velopack installer, update
+#             packages + feed, portable zip and driver zip.
+#   publish   SHA256SUMS.txt, build-provenance attestation, GitHub Release with generated notes.
+#   winget    Opens a winget-pkgs PR for lekhanpro.FineTune      (needs secret WINGET_PAT).
+#   scoop     Updates bucket/finetune.json in lekhanpro/scoop-bucket (needs secret SCOOP_BUCKET_TOKEN).
+#
+# Optional secrets: SIGNING_PFX_BASE64 + SIGNING_PFX_PASSWORD (Authenticode), WINGET_PAT,
+# SCOOP_BUCKET_TOKEN. Every optional step is skipped with a notice when its secret is absent.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (vX.Y.Z or vX.Y.Z-suffix). The tag must already exist.'
+        required: true
+        type: string
+      prerelease:
+        description: 'Mark the GitHub Release as a pre-release'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 'true'
+  NUGET_XMLDOC_MODE: skip
+
+jobs:
+  # ------------------------------------------------------------------------------------------
+  version:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - id: v
+        shell: bash
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          INPUT_PRERELEASE: ${{ github.event.inputs.prerelease }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-$REF_NAME}"
+          version="${tag#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]]; then
+            echo "::error::'$tag' is not a release tag (expected vX.Y.Z or vX.Y.Z-suffix)."
+            exit 1
+          fi
+          prerelease=false
+          if [[ "$version" == *-* || "${INPUT_PRERELEASE:-false}" == "true" ]]; then prerelease=true; fi
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+          echo "Releasing $tag (version $version, prerelease=$prerelease)"
+
+  # ------------------------------------------------------------------------------------------
+  driver:
+    name: Driver (${{ matrix.arch }})
+    needs: version
+    runs-on: windows-2022
+    timeout-minutes: 45
+    # The virtual sink is optional (Tier A). A WDK toolchain problem on the hosted runner must
+    # never block a release; the release then ships without the driver zip.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+        include:
+          - arch: x64
+            platform: x64
+          - arch: arm64
+            platform: ARM64
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.tag }}
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Ensure Windows Driver Kit
+        run: |
+          $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
+          $wdm = Get-ChildItem (Join-Path $kits 'Include\*\km\wdm.h') -ErrorAction SilentlyContinue
+          if ($wdm) { Write-Host "WDK present: $($wdm.FullName -join '; ')"; exit 0 }
+          if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+            throw 'WDK is not installed on this runner image and winget is unavailable to install it.'
+          }
+          Write-Host 'WDK not found on the image; installing via winget.'
+          winget install --id Microsoft.WindowsWDK.10.0.26100 --exact --silent --accept-package-agreements --accept-source-agreements
+          if ($LASTEXITCODE -ne 0) { throw "WDK installation failed ($LASTEXITCODE)" }
+
+      - name: Build FineTuneVirtualSink.sln (Release|${{ matrix.platform }})
+        run: |
+          msbuild src/FineTune.VirtualSink/FineTuneVirtualSink.sln /restore /m /nologo /v:minimal `
+            /p:Configuration=Release /p:Platform=${{ matrix.platform }} /p:SpectreMitigation=false
+          if ($LASTEXITCODE -ne 0) { throw "msbuild failed ($LASTEXITCODE)" }
+
+      - name: Stage driver package
+        run: |
+          $out = New-Item -ItemType Directory -Force artifacts/driver/${{ matrix.arch }}
+          $files = Get-ChildItem src/FineTune.VirtualSink -Recurse -File -Include *.sys, *.inf, *.cat, *.cer, FineTuneSinkSetup.exe |
+                   Where-Object { $_.FullName -match '[\\/]${{ matrix.platform }}[\\/]Release[\\/]' -and $_.FullName -notmatch '[\\/]obj[\\/]' }
+          foreach ($f in $files) { Copy-Item $f.FullName $out -Force }
+          foreach ($required in '*.inf', '*.sys', 'FineTuneSinkSetup.exe') {
+            if (-not (Get-ChildItem $out -Filter $required)) { throw "Driver package is missing $required." }
+          }
+          Get-ChildItem $out | Format-Table Name, Length
+
+      - name: Upload driver package
+        uses: actions/upload-artifact@v4
+        with:
+          name: driver-${{ matrix.arch }}
+          path: artifacts/driver/${{ matrix.arch }}/
+          if-no-files-found: error
+          retention-days: 7
+
+  # ------------------------------------------------------------------------------------------
+  package:
+    name: Build, test and package (${{ matrix.arch }})
+    needs: [version, driver]
+    if: ${{ !cancelled() && needs.version.result == 'success' }}
+    runs-on: windows-2022
+    timeout-minutes: 60
+    strategy:
+      fail-fast: true
+      matrix:
+        arch: [x64, arm64]
+        include:
+          - arch: x64
+            msvc_arch: amd64
+          - arch: arm64
+            msvc_arch: amd64_arm64
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      FT_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.tag }}
+          fetch-depth: 0
+
+      - name: MSVC developer environment (${{ matrix.msvc_arch }})
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.msvc_arch }}
+
+      - name: CMake + Ninja
+        uses: lukka/get-cmake@v3.31.6
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Download driver package (optional)
+        id: driver
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: driver-${{ matrix.arch }}
+          path: artifacts/driver/${{ matrix.arch }}
+
+      - name: Configure Authenticode signing (optional)
+        id: sign
+        env:
+          SIGNING_PFX_BASE64: ${{ secrets.SIGNING_PFX_BASE64 }}
+          SIGNING_PFX_PASSWORD: ${{ secrets.SIGNING_PFX_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrEmpty($env:SIGNING_PFX_BASE64)) {
+            Write-Host '::notice title=Unsigned release::SIGNING_PFX_BASE64 is not configured; binaries and installers are not Authenticode-signed.'
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP 'finetune-signing.pfx'
+          [System.IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_PFX_BASE64))
+          Write-Host "::add-mask::$env:SIGNING_PFX_PASSWORD"
+          $params = "/fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f `"$pfx`" /p `"$env:SIGNING_PFX_PASSWORD`""
+          "FINETUNE_SIGN_PARAMS=$params" >> $env:GITHUB_ENV
+
+      - name: Release notes for the installer
+        run: |
+          New-Item -ItemType Directory -Force build | Out-Null
+          $changelog = Get-Content CHANGELOG.md -Raw
+          $pattern = '(?ms)^## \[' + [regex]::Escape($env:FT_VERSION) + '\][^\n]*\n(.*?)(?=^## \[|\z)'
+          $m = [regex]::Match($changelog, $pattern)
+          $body = if ($m.Success) { $m.Groups[1].Value.Trim() } else { "FineTune for Windows $env:FT_VERSION" }
+          Set-Content build/release-notes.md $body -Encoding utf8
+
+      - name: Build, test and package
+        run: |
+          $driverDir = if ('${{ steps.driver.outcome }}' -eq 'success') { 'artifacts/driver/{arch}' } else { '' }
+          ./scripts/package-release.ps1 -Version $env:FT_VERSION -Arch ${{ matrix.arch }} -StampVersion `
+            -OutputDir dist/${{ matrix.arch }} -DriverDir $driverDir
+          if ($LASTEXITCODE -ne 0) { throw "package-release.ps1 failed ($LASTEXITCODE)" }
+          Remove-Item dist/${{ matrix.arch }}/SHA256SUMS.txt -ErrorAction SilentlyContinue
+
+      - name: Upload release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.arch }}
+          path: dist/${{ matrix.arch }}/
+          if-no-files-found: error
+          retention-days: 7
+
+  # ------------------------------------------------------------------------------------------
+  publish:
+    name: Publish GitHub Release
+    needs: [version, package]
+    if: ${{ !cancelled() && needs.package.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.tag }}
+
+      - name: Download release files
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: staging
+
+      # Merge the per-architecture outputs into dist/. Each architecture uses its own Velopack
+      # channel (win / win-arm64), so file names must not collide; a collision with different
+      # content would silently replace one architecture's update package, so it fails the run.
+      - name: Merge architectures
+        shell: pwsh
+        run: |
+          $dist = New-Item -ItemType Directory -Force dist
+          $seen = @{}
+          foreach ($file in Get-ChildItem staging -Recurse -File) {
+            $target = Join-Path $dist $file.Name
+            if ($seen.ContainsKey($file.Name)) {
+              $a = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
+              $b = (Get-FileHash $target -Algorithm SHA256).Hash
+              if ($a -ne $b) { throw "Release file name collision with different content: $($file.Name) ($($seen[$file.Name]) vs $($file.Directory.Name))" }
+              continue
+            }
+            Copy-Item $file.FullName $target
+            $seen[$file.Name] = $file.Directory.Name
+          }
+          foreach ($required in 'FineTuneSetup-win-x64.exe', 'FineTuneSetup-win-arm64.exe', 'releases.win.json', 'releases.win-arm64.json') {
+            if (-not (Test-Path (Join-Path $dist $required))) { throw "Release is missing $required." }
+          }
+          Get-ChildItem $dist | Sort-Object Name | Format-Table Name, Length -AutoSize
+
+      - name: SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          ./scripts/package-release.ps1 -ChecksumsOnly -OutputDir dist
+          if ($LASTEXITCODE -ne 0) { throw 'Checksum generation failed.' }
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'dist/*'
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          name: FineTune for Windows ${{ needs.version.outputs.version }}
+          prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          body: |
+            **FineTune for Windows ${{ needs.version.outputs.version }}**: a GPL-3.0 Windows port of [ronitsingh10/FineTune](https://github.com/ronitsingh10/FineTune).
+
+            | File | What it is |
+            |---|---|
+            | `FineTuneSetup-win-x64.exe` / `FineTuneSetup-win-arm64.exe` | Per-user installer with automatic updates (Velopack). No administrator rights needed. |
+            | `FineTune-${{ needs.version.outputs.version }}-win-<arch>-portable.zip` | Portable build: unzip anywhere and run `FineTune.exe` (no auto-update). |
+            | `FineTuneVirtualSink-${{ needs.version.outputs.version }}-win-<arch>.zip` | Optional FineTune Audio Sink driver for the full DSP engine (when present; see the driver guide). |
+            | `*.nupkg`, `releases.*.json` | Update packages and feeds used by the in-app updater. |
+            | `SHA256SUMS.txt` | SHA-256 checksums. Build provenance is attested by GitHub (`gh attestation verify <file> -R lekhanpro/FineTune-Windows`). |
+
+            Requires Windows 10 21H2 (19044) or later on x64 or arm64. Full DSP mode (per-app EQ, AutoEQ, Boost, Loudness, multi-device output) requires build 20348+ and the FineTune Audio Sink driver. See the [CHANGELOG](https://github.com/lekhanpro/FineTune-Windows/blob/main/CHANGELOG.md).
+          files: dist/*
+
+  # ------------------------------------------------------------------------------------------
+  winget:
+    name: winget manifest PR
+    needs: [version, publish]
+    if: ${{ needs.version.outputs.prerelease != 'true' }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      WINGET_PAT: ${{ secrets.WINGET_PAT }}
+    steps:
+      - name: Skip notice
+        if: env.WINGET_PAT == ''
+        run: echo "::notice title=winget skipped::WINGET_PAT is not configured; submit packaging/winget manifests manually."
+
+      - name: Submit to winget-pkgs
+        if: env.WINGET_PAT != ''
+        uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: lekhanpro.FineTune
+          version: ${{ needs.version.outputs.version }}
+          release-tag: ${{ needs.version.outputs.tag }}
+          installers-regex: '^FineTuneSetup-win-(x64|arm64)\.exe$'
+          token: ${{ secrets.WINGET_PAT }}
+
+  # ------------------------------------------------------------------------------------------
+  scoop:
+    name: Scoop bucket update
+    needs: [version, publish]
+    if: ${{ needs.version.outputs.prerelease != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+      FT_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Skip notice
+        if: env.SCOOP_BUCKET_TOKEN == ''
+        run: echo "::notice title=Scoop skipped::SCOOP_BUCKET_TOKEN is not configured; update the bucket manually from packaging/scoop."
+
+      - name: Checkout
+        if: env.SCOOP_BUCKET_TOKEN != ''
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.tag }}
+
+      - name: Checkout bucket
+        if: env.SCOOP_BUCKET_TOKEN != ''
+        uses: actions/checkout@v4
+        with:
+          repository: lekhanpro/scoop-bucket
+          token: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+          path: scoop-bucket
+
+      - name: Render and push finetune.json
+        if: env.SCOOP_BUCKET_TOKEN != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --dir .
+          sha_for() { awk -v f="$1" '$2 == f { print $1 }' SHA256SUMS.txt; }
+          x64="$(sha_for "FineTune-${FT_VERSION}-win-x64-portable.zip")"
+          arm64="$(sha_for "FineTune-${FT_VERSION}-win-arm64-portable.zip")"
+          if [[ -z "$x64" || -z "$arm64" ]]; then echo "::error::Portable zip hashes not found in SHA256SUMS.txt"; exit 1; fi
+          mkdir -p scoop-bucket/bucket
+          sed -e "s/{{VERSION}}/${FT_VERSION}/g" \
+              -e "s/{{SHA256_X64}}/${x64}/g" \
+              -e "s/{{SHA256_ARM64}}/${arm64}/g" \
+              packaging/scoop/finetune.json.template > scoop-bucket/bucket/finetune.json
+          cd scoop-bucket
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bucket/finetune.json
+          if git diff --cached --quiet; then echo "Bucket already up to date."; exit 0; fi
+          git commit -m "finetune: update to ${FT_VERSION}"
+          git push

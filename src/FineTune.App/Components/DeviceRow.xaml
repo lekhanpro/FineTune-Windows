@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
+<!--
+  Device row (spec §6 Devices Section).
+  Normal Mode: DeviceBadge | name + AutoEQ subtitle | AutoEQ wand (popover with AutoEQSearchPanel) | MuteButton |
+               hover-thumb LiquidGlassSlider (wheel stepping) | click-to-type EditablePercentage. Click = set default.
+  Edit Mode:   drag handle | EditablePriority | DeviceIconPicker | name + DEFAULT capsule | eye hide toggle |
+               info.circle <-> xmark inspector toggle, inline DeviceDetailPanel below.
+-->
+<UserControl
+    x:Class="FineTune.Components.DeviceRow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:c="using:FineTune.Components"
+    xmlns:ds="using:FineTune.DesignSystem"
+    IsTabStop="False"
+    HorizontalAlignment="Stretch"
+    HorizontalContentAlignment="Stretch">
+
+    <StackPanel Spacing="4" Opacity="{x:Bind ViewModel.RowOpacity, Mode=OneWay, FallbackValue=1}">
+        <Border
+            x:Name="RowSurface"
+            Style="{StaticResource FineTuneRowBorderStyle}"
+            ds:RowHover.IsEnabled="True"
+            ds:RowHover.ShowPressed="{x:Bind ViewModel.IsNormalMode, Mode=OneWay, FallbackValue=False}"
+            ds:RowHover.IsHighlighted="{x:Bind ViewModel.IsKeyboardFocused, Mode=OneWay, FallbackValue=False}"
+            Tapped="OnRowTapped">
+            <Grid>
+                <!-- ============================================================ Normal Mode -->
+                <Grid
+                    x:Name="NormalLayout"
+                    ColumnSpacing="8"
+                    Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.IsNormalMode), Mode=OneWay, FallbackValue=Visible}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <c:DeviceBadge
+                        Grid.Column="0"
+                        VerticalAlignment="Center"
+                        BadgeSize="{StaticResource FineTuneDeviceBadgeSize}"
+                        Glyph="{x:Bind ViewModel.Glyph, Mode=OneWay}"
+                        IsDefault="{x:Bind ViewModel.IsDefault, Mode=OneWay, FallbackValue=False}" />
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="0">
+                        <TextBlock
+                            x:Name="NameText"
+                            Style="{StaticResource FineTuneRowTitleTextStyle}"
+                            Text="{x:Bind ViewModel.Name, Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.Name, Mode=OneWay}" />
+                        <TextBlock
+                            Style="{StaticResource FineTuneRowSubtitleTextStyle}"
+                            Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}"
+                            Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.HasSubtitle), Mode=OneWay, FallbackValue=Collapsed}" />
+                    </StackPanel>
+
+                    <Button
+                        x:Name="AutoEQButton"
+                        Grid.Column="2"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource FineTuneIconButtonStyle}"
+                        ToolTipService.ToolTip="AutoEQ headphone correction"
+                        AutomationProperties.Name="AutoEQ headphone correction"
+                        Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.ShowAutoEQButton), Mode=OneWay, FallbackValue=Collapsed}">
+                        <Button.Flyout>
+                            <Flyout
+                                x:Name="AutoEQFlyout"
+                                Placement="BottomEdgeAlignedRight"
+                                ShouldConstrainToRootBounds="False"
+                                Opening="OnAutoEQFlyoutOpening">
+                                <Flyout.FlyoutPresenterStyle>
+                                    <Style TargetType="FlyoutPresenter">
+                                        <Setter Property="Padding" Value="0" />
+                                        <Setter Property="CornerRadius" Value="{StaticResource FineTuneRowCornerRadius}" />
+                                        <Setter Property="MaxWidth" Value="400" />
+                                        <Setter Property="MaxHeight" Value="560" />
+                                        <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+                                        <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled" />
+                                    </Style>
+                                </Flyout.FlyoutPresenterStyle>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+
+                    <c:MuteButton
+                        Grid.Column="3"
+                        VerticalAlignment="Center"
+                        IsMuted="{x:Bind ViewModel.IsMuted, Mode=OneWay, FallbackValue=False}"
+                        Volume="{x:Bind ViewModel.Volume, Mode=OneWay, FallbackValue=1}"
+                        IsInput="{x:Bind ViewModel.IsInput, Mode=OneWay, FallbackValue=False}"
+                        Command="{x:Bind ViewModel.ToggleMuteCommand, Mode=OneWay}" />
+
+                    <c:LiquidGlassSlider
+                        x:Name="VolumeSlider"
+                        Grid.Column="4"
+                        VerticalAlignment="Center"
+                        Width="{StaticResource FineTuneRowSliderWidth}"
+                        Minimum="0"
+                        Maximum="1"
+                        Value="{x:Bind ViewModel.Volume, Mode=TwoWay}"
+                        IsMuted="{x:Bind ViewModel.IsMuted, Mode=OneWay, FallbackValue=False}"
+                        AutomationProperties.Name="{x:Bind ViewModel.Name, Mode=OneWay}"
+                        DragStarted="OnVolumeDragStarted"
+                        DragCompleted="OnVolumeDragCompleted" />
+
+                    <c:EditablePercentage
+                        Grid.Column="5"
+                        VerticalAlignment="Center"
+                        Minimum="0"
+                        Maximum="100"
+                        Percent="{x:Bind ViewModel.VolumePercent, Mode=OneWay, FallbackValue=0}"
+                        DisplayText="{x:Bind ViewModel.PercentText, Mode=OneWay}"
+                        IsMuted="{x:Bind ViewModel.IsMuted, Mode=OneWay, FallbackValue=False}"
+                        PercentCommitted="OnPercentCommitted" />
+                </Grid>
+
+                <!-- ============================================================ Edit Mode -->
+                <Grid
+                    x:Name="EditLayout"
+                    ColumnSpacing="8"
+                    Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.IsEditMode), Mode=OneWay, FallbackValue=Collapsed}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border
+                        x:Name="DragHandle"
+                        Grid.Column="0"
+                        Width="18"
+                        Height="28"
+                        VerticalAlignment="Center"
+                        Background="Transparent"
+                        CornerRadius="{StaticResource FineTuneButtonCornerRadius}"
+                        ToolTipService.ToolTip="Drag to reorder"
+                        AutomationProperties.Name="Drag to reorder"
+                        PointerPressed="OnDragHandlePointerPressed"
+                        PointerMoved="OnDragHandlePointerMoved"
+                        PointerReleased="OnDragHandlePointerReleased"
+                        PointerCanceled="OnDragHandlePointerCanceled"
+                        PointerCaptureLost="OnDragHandlePointerCaptureLost">
+                        <TextBlock x:Name="DragHandleGlyph" Style="{StaticResource FineTuneGlyphTextStyle}" />
+                    </Border>
+
+                    <c:EditablePriority
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Number="{x:Bind ViewModel.PriorityNumber, Mode=OneWay, FallbackValue=1}"
+                        Maximum="{x:Bind ViewModel.PriorityMaximum, Mode=OneWay, FallbackValue=1}"
+                        NumberCommitted="OnPriorityCommitted" />
+
+                    <c:DeviceIconPicker
+                        Grid.Column="2"
+                        VerticalAlignment="Center"
+                        ViewModel="{x:Bind ViewModel, Mode=OneWay}" />
+
+                    <StackPanel
+                        Grid.Column="3"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal"
+                        Spacing="6">
+                        <TextBlock
+                            Style="{StaticResource FineTuneRowTitleTextStyle}"
+                            VerticalAlignment="Center"
+                            Text="{x:Bind ViewModel.Name, Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.Name, Mode=OneWay}" />
+                        <Border
+                            Style="{StaticResource FineTuneCapsuleBorderStyle}"
+                            Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.IsDefault), Mode=OneWay, FallbackValue=Collapsed}">
+                            <TextBlock Style="{StaticResource FineTuneCapsuleTextStyle}" Text="DEFAULT" />
+                        </Border>
+                    </StackPanel>
+
+                    <Button
+                        Grid.Column="4"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource FineTuneIconButtonStyle}"
+                        Content="{x:Bind ViewModel.HiddenGlyph, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.ToggleHiddenCommand, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.CanToggleHidden, Mode=OneWay, FallbackValue=False}"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.HiddenToolTip, Mode=OneWay}"
+                        AutomationProperties.Name="{x:Bind ViewModel.HiddenToolTip, Mode=OneWay}" />
+
+                    <Button
+                        x:Name="InspectorButton"
+                        Grid.Column="5"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource FineTuneIconButtonStyle}"
+                        Content="{x:Bind ViewModel.InspectorToggleGlyph, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.ToggleInspectorCommand, Mode=OneWay}"
+                        ToolTipService.ToolTip="Device details"
+                        AutomationProperties.Name="Device details" />
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- Inline Device Inspector (Edit Mode). Loaded only while expanded. -->
+        <c:DeviceDetailPanel
+            x:Name="InspectorPanel"
+            x:Load="{x:Bind ViewModel.IsInspectorExpanded, Mode=OneWay}"
+            Margin="8,0,8,4"
+            ViewModel="{x:Bind ViewModel.Inspector, Mode=OneWay}" />
+    </StackPanel>
+</UserControl>

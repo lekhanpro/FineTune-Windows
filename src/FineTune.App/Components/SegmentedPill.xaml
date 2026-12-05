@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
+<UserControl
+    x:Class="FineTune.Components.SegmentedPill"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="True"
+    UseSystemFocusVisuals="True"
+    HorizontalAlignment="Left">
+    <!-- Explicit UserControl.Content: the class's XAML content property is Items. -->
+    <UserControl.Content>
+        <Border x:Name="Track"
+                Background="{ThemeResource FineTunePillBackgroundBrush}"
+                Padding="2">
+            <Grid x:Name="Host">
+                <Border x:Name="Indicator"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Stretch"
+                        BorderThickness="0.5"
+                        Background="{ThemeResource FineTunePillIndicatorBrush}"
+                        BorderBrush="{ThemeResource FineTunePillIndicatorBorderBrush}">
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="IndicatorTranslate" />
+                    </Border.RenderTransform>
+                </Border>
+                <Grid x:Name="SegmentsGrid" />
+            </Grid>
+        </Border>
+    </UserControl.Content>
+</UserControl>

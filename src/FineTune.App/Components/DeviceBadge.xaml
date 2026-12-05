@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
+<UserControl
+    x:Class="FineTune.Components.DeviceBadge"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="False">
+    <Border x:Name="Tile"
+            CornerRadius="{StaticResource FineTuneButtonCornerRadius}"
+            BorderThickness="1"
+            Background="{ThemeResource FineTuneBadgeBrush}"
+            BorderBrush="{ThemeResource FineTuneHairlineBrush}">
+        <TextBlock x:Name="GlyphText"
+                   Style="{StaticResource FineTuneGlyphTextStyle}"
+                   FontSize="14" />
+    </Border>
+</UserControl>

@@ -1,0 +1,42 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "FineTuneVirtualSink", "Driver\FineTuneVirtualSink.vcxproj", "{CE305783-8BAC-498F-A174-7018830BA820}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "FineTuneSinkSetup", "Setup\FineTuneSinkSetup.vcxproj", "{36B6754E-F651-433A-A8B9-E44163EEAA7E}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+		Debug|ARM64 = Debug|ARM64
+		Release|ARM64 = Release|ARM64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{CE305783-8BAC-498F-A174-7018830BA820}.Debug|x64.ActiveCfg = Debug|x64
+		{CE305783-8BAC-498F-A174-7018830BA820}.Debug|x64.Build.0 = Debug|x64
+		{CE305783-8BAC-498F-A174-7018830BA820}.Release|x64.ActiveCfg = Release|x64
+		{CE305783-8BAC-498F-A174-7018830BA820}.Release|x64.Build.0 = Release|x64
+		{CE305783-8BAC-498F-A174-7018830BA820}.Debug|ARM64.ActiveCfg = Debug|ARM64
+		{CE305783-8BAC-498F-A174-7018830BA820}.Debug|ARM64.Build.0 = Debug|ARM64
+		{CE305783-8BAC-498F-A174-7018830BA820}.Release|ARM64.ActiveCfg = Release|ARM64
+		{CE305783-8BAC-498F-A174-7018830BA820}.Release|ARM64.Build.0 = Release|ARM64
+		{36B6754E-F651-433A-A8B9-E44163EEAA7E}.Debug|x64.ActiveCfg = Debug|x64
+		{36B6754E-F651-433A-A8B9-E44163EEAA7E}.Debug|x64.Build.0 = Debug|x64
+		{36B6754E-F651-433A-A8B9-E44163EEAA7E}.Release|x64.ActiveCfg = Release|x64
+		{36B6754E-F651-433A-A8B9-E44163EEAA7E}.Release|x64.Build.0 = Release|x64
+		{36B6754E-F651-433A-A8B9-E44163EEAA7E}.Debug|ARM64.ActiveCfg = Debug|ARM64
+		{36B6754E-F651-433A-A8B9-E44163EEAA7E}.Debug|ARM64.Build.0 = Debug|ARM64
+		{36B6754E-F651-433A-A8B9-E44163EEAA7E}.Release|ARM64.ActiveCfg = Release|ARM64
+		{36B6754E-F651-433A-A8B9-E44163EEAA7E}.Release|ARM64.Build.0 = Release|ARM64
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {6699B9B9-4F10-43C2-B5EA-0BF1E76786AE}
+	EndGlobalSection
+EndGlobal

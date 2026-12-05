@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
+#
+# Normalise line endings in the repository (LF in the index); check out with the
+# platform default unless a file type needs a fixed ending below.
+* text=auto
+
+# Windows-native sources and project files: CRLF in the working tree
+*.cs            text eol=crlf diff=csharp
+*.xaml          text eol=crlf
+*.csproj        text eol=crlf
+*.vcxproj       text eol=crlf
+*.vcxproj.filters text eol=crlf
+*.props         text eol=crlf
+*.targets       text eol=crlf
+*.sln           text eol=crlf
+*.ps1           text eol=crlf
+*.psm1          text eol=crlf
+*.cmd           text eol=crlf
+*.bat           text eol=crlf
+*.inf           text eol=crlf
+*.rc            text eol=crlf
+*.manifest      text eol=crlf
+*.appxmanifest  text eol=crlf
+*.cpp           text eol=crlf diff=cpp
+*.c             text eol=crlf diff=cpp
+*.h             text eol=crlf diff=cpp
+*.hpp           text eol=crlf diff=cpp
+
+# Files consumed by POSIX tools: always LF
+*.sh            text eol=lf
+*.mjs           text eol=lf
+*.yml           text eol=lf
+*.yaml          text eol=lf
+*.json          text eol=lf
+*.template      text eol=lf
+*.md            text eol=lf diff=markdown
+*.svg           text eol=lf
+LICENSE         text eol=lf
+.clang-format   text eol=lf
+.clang-tidy     text eol=lf
+.editorconfig   text eol=lf
+.gitattributes  text eol=lf
+.gitignore      text eol=lf
+CMakeLists.txt  text eol=lf
+*.cmake         text eol=lf
+
+# Binary assets
+*.png    binary
+*.ico    binary
+*.jpg    binary
+*.gif    binary
+*.wav    binary
+*.cer    binary
+*.pfx    binary
+*.zip    binary
+*.nupkg  binary
+*.exe    binary
+*.dll    binary
+*.sys    binary
+*.cat    binary
+
+# GitHub linguist: specs and generated assets are not "code"
+docs/**           linguist-documentation
+guide/**          linguist-documentation
+assets/icon.*     linguist-generated

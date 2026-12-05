@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
+#
+# clang-tidy configuration. CI runs it on the portable real-time DSP core
+# (src/FineTune.Engine/dsp, loudness, tap) with the MSVC compile database.
+# Checks focus on bugs and RT-safety smells (hidden allocations, narrowing,
+# uninitialised state) rather than style; formatting is .clang-format's job.
+---
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result,
+  cert-err58-cpp,
+  cert-flp30-c,
+  clang-analyzer-*,
+  -clang-analyzer-optin.*,
+  concurrency-*,
+  cppcoreguidelines-init-variables,
+  cppcoreguidelines-pro-type-member-init,
+  cppcoreguidelines-slicing,
+  cppcoreguidelines-virtual-class-destructor,
+  misc-redundant-expression,
+  misc-unused-using-decls,
+  misc-misplaced-const,
+  modernize-use-nullptr,
+  modernize-use-override,
+  performance-*,
+  -performance-enum-size,
+  readability-misleading-indentation,
+  readability-redundant-declaration
+WarningsAsErrors: >
+  bugprone-use-after-move,
+  bugprone-dangling-handle,
+  bugprone-undefined-memory-manipulation,
+  clang-analyzer-core.*,
+  clang-analyzer-cplusplus.NewDelete*
+HeaderFilterRegex: '.*FineTune\.Engine.(dsp|loudness|tap).*'
+FormatStyle: file
+CheckOptions:
+  - key: cppcoreguidelines-pro-type-member-init.IgnoreArrays
+    value: false
+  - key: performance-unnecessary-value-param.AllowedTypes
+    value: 'std::shared_ptr;std::function'
+  - key: bugprone-assert-side-effect.AssertMacros
+    value: 'assert,FT_ASSERT'
+...

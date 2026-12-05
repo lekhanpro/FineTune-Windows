@@ -1,0 +1,150 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+; Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
+;
+; FineTuneVirtualSink.inf
+;
+; FineTune Audio Sink - root-enumerated virtual WaveRT render-only endpoint that
+; discards all audio. Used by FineTune for Windows (Tier A "Full DSP" mode) as a
+; silent destination for apps whose audio is captured with process loopback.
+;
+; Architecture derived from the Microsoft SysVAD sample.
+;
+; Hardware ID : ROOT\FineTuneVirtualSink
+; Endpoint    : "Speakers (FineTune Audio Sink)"  (interface friendly name below)
+;
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = MEDIA
+ClassGuid   = {4d36e96c-e325-11ce-bfc1-08002be10318}
+Provider    = %ProviderName%
+CatalogFile = FineTuneVirtualSink.cat
+DriverVer   = 12/06/2026,1.0.0.0
+PnpLockdown = 1
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+FineTuneVirtualSink.sys = 1,,
+
+[DestinationDirs]
+FineTune.CopyFiles = 13
+
+[ControlFlags]
+ExcludeFromSelect = *
+
+[Manufacturer]
+%MfgName% = FineTune, NT$ARCH$.10.0...19041
+
+[FineTune.NT$ARCH$.10.0...19041]
+%FineTune.DeviceDesc% = FineTune.Install, ROOT\FineTuneVirtualSink
+
+;======================================================================
+; Install
+;======================================================================
+
+[FineTune.Install.NT]
+Include   = ks.inf, wdmaudio.inf
+Needs     = KS.Registration, WDMAUDIO.Registration
+CopyFiles = FineTune.CopyFiles
+AddReg    = FineTune.AddReg
+
+[FineTune.CopyFiles]
+FineTuneVirtualSink.sys
+
+[FineTune.AddReg]
+HKR,,AssociatedFilters,,"wdmaud"
+HKR,,Driver,,FineTuneVirtualSink.sys
+HKR,Drivers,SubClasses,,"wave,mixer"
+HKR,Drivers\wave\wdmaud.drv,Driver,,wdmaud.drv
+HKR,Drivers\mixer\wdmaud.drv,Driver,,wdmaud.drv
+HKR,Drivers\wave\wdmaud.drv,Description,,%FineTune.DeviceDesc%
+HKR,Drivers\mixer\wdmaud.drv,Description,,%FineTune.DeviceDesc%
+
+;======================================================================
+; Device interfaces (KS filters). Reference strings must match the
+; subdevice names passed to PcRegisterSubdevice (definitions.h).
+;======================================================================
+
+[FineTune.Install.NT.Interfaces]
+AddInterface = %KSCATEGORY_AUDIO%,    %KSNAME_WaveSpeaker%,     FineTune.I.WaveSpeaker
+AddInterface = %KSCATEGORY_RENDER%,   %KSNAME_WaveSpeaker%,     FineTune.I.WaveSpeaker
+AddInterface = %KSCATEGORY_REALTIME%, %KSNAME_WaveSpeaker%,     FineTune.I.WaveSpeaker
+AddInterface = %KSCATEGORY_AUDIO%,    %KSNAME_TopologySpeaker%, FineTune.I.TopologySpeaker
+AddInterface = %KSCATEGORY_TOPOLOGY%, %KSNAME_TopologySpeaker%, FineTune.I.TopologySpeaker
+
+[FineTune.I.WaveSpeaker]
+AddReg = FineTune.I.WaveSpeaker.AddReg
+
+[FineTune.I.WaveSpeaker.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%FineTune.SinkName%
+
+[FineTune.I.TopologySpeaker]
+AddReg = FineTune.I.TopologySpeaker.AddReg
+
+[FineTune.I.TopologySpeaker.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%FineTune.SinkName%
+; Endpoint 0 of this topology filter (the speaker connector).
+HKR,EP\\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
+; Default shared-mode format: 48 kHz, stereo, 32-bit IEEE float (WAVEFORMATEXTENSIBLE).
+HKR,EP\\0,%PKEY_AudioEngine_OEMFormat%,%REG_BINARY%,41,00,00,00,28,00,00,00,FE,FF,02,00,80,BB,00,00,00,DC,05,00,08,00,20,00,16,00,20,00,03,00,00,00,03,00,00,00,00,00,10,00,80,00,00,AA,00,38,9B,71
+; The miniport implements IMiniportWaveRTStreamNotification.
+HKR,EP\\0,%PKEY_AudioEndpoint_Supports_EventDriven_Mode%,%REG_DWORD%,0x1
+
+;======================================================================
+; Service
+;======================================================================
+
+[FineTune.Install.NT.Services]
+AddService = FineTuneVirtualSink, 0x00000002, FineTune.ServiceInstall
+
+[FineTune.ServiceInstall]
+DisplayName   = %FineTune.SvcDesc%
+ServiceType   = 1               ; SERVICE_KERNEL_DRIVER
+StartType     = 3               ; SERVICE_DEMAND_START
+ErrorControl  = 1               ; SERVICE_ERROR_NORMAL
+ServiceBinary = %13%\FineTuneVirtualSink.sys
+
+;======================================================================
+; KMDF (miniport mode)
+;======================================================================
+
+[FineTune.Install.NT.Wdf]
+KmdfService = FineTuneVirtualSink, FineTune.WdfSection
+
+[FineTune.WdfSection]
+KmdfLibraryVersion = $KMDFVERSION$
+
+;======================================================================
+; Strings
+;======================================================================
+
+[Strings]
+; Localizable
+ProviderName        = "FineTune Project"
+MfgName             = "FineTune Project"
+DiskName            = "FineTune Audio Sink Installation Disk"
+FineTune.DeviceDesc = "FineTune Audio Sink"
+FineTune.SinkName   = "FineTune Audio Sink"
+FineTune.SvcDesc    = "FineTune Audio Sink (WaveRT virtual render endpoint)"
+
+; Non-localizable
+KSNAME_WaveSpeaker     = "WaveSpeaker"
+KSNAME_TopologySpeaker = "TopologySpeaker"
+
+Proxy.CLSID         = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}"
+KSCATEGORY_AUDIO    = "{6994AD04-93EF-11D0-A3CC-00A0C9223196}"
+KSCATEGORY_RENDER   = "{65E8773E-8F56-11D0-A3B9-00A0C9223196}"
+KSCATEGORY_REALTIME = "{EB115FFC-10C8-4964-831D-6DCB02E6F23F}"
+KSCATEGORY_TOPOLOGY = "{DDA54A40-1E4C-11D1-A050-405705C10000}"
+KSNODETYPE_ANY      = "{00000000-0000-0000-0000-000000000000}"
+
+PKEY_AudioEndpoint_Association              = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E},2"
+PKEY_AudioEndpoint_Supports_EventDriven_Mode = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E},7"
+PKEY_AudioEngine_OEMFormat                  = "{E4870E26-3CC5-4CD2-BA46-CA0A9A70ED04},3"
+
+REG_BINARY = 0x00000001
+REG_DWORD  = 0x00010001

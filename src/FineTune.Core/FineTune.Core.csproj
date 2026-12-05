@@ -1,0 +1,31 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    FineTune.Core — pure, UI-free logic shared by FineTune.App and FineTune.App.Tests.
+    Namespaces: FineTune.Models, FineTune.Services. No WinUI / Win32 / P/Invoke here.
+    GPL-3.0. Port of ronitsingh10/FineTune.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>FineTune</RootNamespace>
+    <AssemblyName>FineTune.Core</AssemblyName>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FineTune.App.Tests" />
+    <InternalsVisibleTo Include="FineTune" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,251 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
+#
+# FineTune for Windows: continuous integration.
+#
+#   engine-native        C++20 engine, x64 + arm64 (cross-compiled on an x64 host), Release + Debug,
+#                        top-level CMakeLists.txt -> build/engine/<arch>/<config>, /W4 /WX,
+#                        ctest with JUnit XML (x64; arm64 binaries cannot execute on the x64 host),
+#                        clang-tidy on the portable real-time DSP core (x64 Release).
+#   app-winui            .NET 8 / WinUI 3, x64 + arm64: dotnet format --verify-no-changes, build
+#                        FineTune.sln against the matching engine, dotnet test with coverlet + trx.
+#                        The arm64 leg runs the tests on the x64 host: the test project only
+#                        references the architecture-neutral FineTune.Core library.
+#   license-and-notices  scripts/verify-licenses.ps1 (GPL-3.0 LICENSE, SPDX headers, notices) and a
+#                        check that assets/icon.* match scripts/generate-icons.mjs.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'guide/**'
+      - 'assets/screenshots/**'
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'guide/**'
+      - 'assets/screenshots/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 'true'
+  NUGET_XMLDOC_MODE: skip
+
+jobs:
+  # ------------------------------------------------------------------------------------------
+  engine-native:
+    name: Engine (${{ matrix.arch }}, ${{ matrix.config }})
+    runs-on: windows-2022
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+        config: [Release, Debug]
+        include:
+          - arch: x64
+            msvc_arch: amd64
+            run_tests: true
+          - arch: arm64
+            msvc_arch: amd64_arm64
+            run_tests: false
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      BUILD_DIR: build/engine/${{ matrix.arch }}/${{ matrix.config }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: MSVC developer environment (${{ matrix.msvc_arch }})
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.msvc_arch }}
+
+      - name: CMake + Ninja
+        uses: lukka/get-cmake@v3.31.6
+
+      - name: Configure
+        run: |
+          cmake -S . -B "$env:BUILD_DIR" -G Ninja `
+            -DCMAKE_BUILD_TYPE=${{ matrix.config }} `
+            -DCMAKE_COMPILE_WARNING_AS_ERROR=ON `
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON `
+            -DFINETUNE_BUILD_TESTS=ON -DFT_BUILD_TESTS=ON -DBUILD_TESTING=ON `
+            --no-warn-unused-cli
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed ($LASTEXITCODE)" }
+
+      - name: Build (/W4 /WX)
+        run: |
+          cmake --build "$env:BUILD_DIR" --parallel
+          if ($LASTEXITCODE -ne 0) { throw "Build failed ($LASTEXITCODE)" }
+
+      - name: Test (ctest, JUnit XML)
+        if: matrix.run_tests
+        run: |
+          $junit = Join-Path $PWD "$env:BUILD_DIR/ctest-junit.xml"
+          ctest --test-dir "$env:BUILD_DIR" -C ${{ matrix.config }} --output-on-failure --no-tests=error `
+                --timeout 300 --output-junit $junit
+          if ($LASTEXITCODE -ne 0) { throw "ctest failed ($LASTEXITCODE)" }
+
+      - name: Verify exported C ABI
+        run: |
+          $dll = Get-ChildItem "$env:BUILD_DIR" -Recurse -File -Filter FineTune.Engine.dll | Select-Object -First 1
+          if (-not $dll) { throw 'FineTune.Engine.dll was not produced.' }
+          $exports = dumpbin /exports $dll.FullName | Out-String
+          $header = Get-Content src/FineTune.Engine/include/FineTuneEngine.h -Raw
+          $names = [regex]::Matches($header, 'FT_API\s+\w+\s+FT_CALL\s+(\w+)\s*\(') | ForEach-Object { $_.Groups[1].Value }
+          $missing = @($names | Where-Object { $exports -notmatch "\b$_\b" })
+          if ($missing.Count -gt 0) { throw "Missing exports: $($missing -join ', ')" }
+          Write-Host "All $($names.Count) FT_* exports present in $($dll.Name) (${{ matrix.arch }})."
+
+      - name: clang-tidy (portable DSP core)
+        if: matrix.arch == 'x64' && matrix.config == 'Release'
+        run: |
+          $tidy = Get-Command clang-tidy -ErrorAction SilentlyContinue
+          $tidyPath = if ($tidy) { $tidy.Source } else { Join-Path $env:ProgramFiles 'LLVM\bin\clang-tidy.exe' }
+          if (-not (Test-Path $tidyPath)) { throw 'clang-tidy not found on the runner.' }
+          & $tidyPath --version
+          $db = Get-Content "$env:BUILD_DIR/compile_commands.json" -Raw | ConvertFrom-Json
+          $inDb = @($db | ForEach-Object { [System.IO.Path]::GetFullPath($_.file) })
+          $files = Get-ChildItem src/FineTune.Engine/dsp, src/FineTune.Engine/loudness, src/FineTune.Engine/tap -Filter *.cpp -File |
+                   Where-Object { $inDb -contains $_.FullName }
+          if (-not $files) { throw 'No DSP sources found in compile_commands.json.' }
+          $failed = 0
+          foreach ($f in $files) {
+            & $tidyPath -p "$env:BUILD_DIR" --quiet $f.FullName
+            if ($LASTEXITCODE -ne 0) { $failed++ }
+          }
+          if ($failed -gt 0) { throw "clang-tidy reported errors in $failed file(s)." }
+
+      - name: Stage engine binaries
+        if: matrix.config == 'Release'
+        run: |
+          $out = New-Item -ItemType Directory -Force artifacts/engine
+          Get-ChildItem "$env:BUILD_DIR" -Recurse -File -Include FineTune.Engine.dll, FineTune.Engine.pdb, FineTune.Engine.lib |
+            Where-Object { $_.FullName -notmatch '[\\/]CMakeFiles[\\/]' } |
+            ForEach-Object { Copy-Item $_.FullName $out -Force }
+          Copy-Item src/FineTune.Engine/include/FineTuneEngine.h $out -Force
+          Get-ChildItem $out | Format-Table Name, Length
+
+      - name: Upload engine
+        if: matrix.config == 'Release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-${{ matrix.arch }}-Release
+          path: artifacts/engine/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload ctest results
+        if: always() && matrix.run_tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-tests-${{ matrix.arch }}-${{ matrix.config }}
+          path: ${{ env.BUILD_DIR }}/ctest-junit.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # ------------------------------------------------------------------------------------------
+  app-winui:
+    name: App (${{ matrix.arch }})
+    needs: engine-native
+    runs-on: windows-2022
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+        include:
+          - arch: x64
+            platform: x64
+          - arch: arm64
+            platform: ARM64
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+          cache: true
+          cache-dependency-path: |
+            **/*.csproj
+            Directory.Build.props
+
+      - name: Download engine (${{ matrix.arch }})
+        uses: actions/download-artifact@v4
+        with:
+          name: engine-${{ matrix.arch }}-Release
+          path: build/engine-bin/${{ matrix.arch }}
+
+      - name: Build FineTune.sln (Release|${{ matrix.platform }})
+        run: |
+          dotnet build FineTune.sln -c Release -p:Platform=${{ matrix.platform }} `
+            "-p:FineTuneEngineBinDir=$PWD\build\engine-bin\${{ matrix.arch }}" --nologo
+          if ($LASTEXITCODE -ne 0) { throw "dotnet build failed ($LASTEXITCODE)" }
+
+      - name: dotnet format --verify-no-changes
+        if: matrix.arch == 'x64'
+        run: |
+          dotnet format FineTune.sln --verify-no-changes --no-restore --verbosity normal
+          if ($LASTEXITCODE -ne 0) { throw 'Formatting differs from .editorconfig; run "dotnet format FineTune.sln" locally.' }
+
+      - name: Test (xUnit + coverlet)
+        # Runs on the x64 host for both legs; FineTune.App.Tests references only FineTune.Core (AnyCPU).
+        run: |
+          dotnet test tests/FineTune.App.Tests -c Release --nologo `
+            --collect "XPlat Code Coverage" `
+            --logger "trx;LogFileName=FineTune.App.Tests-${{ matrix.arch }}.trx" `
+            --results-directory TestResults
+          if ($LASTEXITCODE -ne 0) { throw "dotnet test failed ($LASTEXITCODE)" }
+
+      - name: Upload test results and coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-tests-${{ matrix.arch }}
+          path: TestResults/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # ------------------------------------------------------------------------------------------
+  license-and-notices:
+    name: Licence and notices
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: verify-licenses.ps1
+        shell: pwsh
+        run: ./scripts/verify-licenses.ps1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Icons match generator
+        run: node scripts/generate-icons.mjs --check

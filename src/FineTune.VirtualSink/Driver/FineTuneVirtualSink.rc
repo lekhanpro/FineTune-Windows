@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
+/*
+ * FineTune Audio Sink - version resource.
+ */
+#include <windows.h>
+
+#define FT_VER_MAJOR   1
+#define FT_VER_MINOR   0
+#define FT_VER_BUILD   0
+#define FT_VER_REV     0
+#define FT_VER_STR     "1.0.0.0"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION     FT_VER_MAJOR, FT_VER_MINOR, FT_VER_BUILD, FT_VER_REV
+ PRODUCTVERSION  FT_VER_MAJOR, FT_VER_MINOR, FT_VER_BUILD, FT_VER_REV
+ FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
+ FILEFLAGS       0x0L
+ FILEOS          VOS_NT_WINDOWS32
+ FILETYPE        VFT_DRV
+ FILESUBTYPE     VFT2_DRV_SOUND
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      "FineTune Project"
+            VALUE "FileDescription",  "FineTune Audio Sink (virtual WaveRT render endpoint)"
+            VALUE "FileVersion",      FT_VER_STR
+            VALUE "InternalName",     "FineTuneVirtualSink.sys"
+            VALUE "LegalCopyright",   "Copyright (C) FineTune contributors. GPL-3.0-or-later."
+            VALUE "OriginalFilename", "FineTuneVirtualSink.sys"
+            VALUE "ProductName",      "FineTune for Windows"
+            VALUE "ProductVersion",   FT_VER_STR
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

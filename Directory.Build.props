@@ -1,0 +1,52 @@
+<Project>
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+  <!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
+  <!--
+    FineTune for Windows: common MSBuild properties.
+    Imported automatically by every MSBuild project below this directory.
+    C#-specific settings are scoped to SDK-style .csproj projects so the WDK driver and
+    setup .vcxproj projects (src/FineTune.VirtualSink) are not affected.
+
+    Versioning: the single source of truth for local builds is FineTuneVersion below.
+    CI and release builds override it with -p:Version=x.y.z[-suffix] (derived from the git tag);
+    scripts/package-release.ps1 reads FineTuneVersion when no -Version is given.
+  -->
+
+  <!-- Product metadata (all project types) -->
+  <PropertyGroup>
+    <FineTuneVersion>1.0.0</FineTuneVersion>
+    <Product>FineTune</Product>
+    <Company>FineTune for Windows contributors</Company>
+    <Authors>FineTune for Windows contributors; original FineTune by Ronit Singh</Authors>
+    <Copyright>Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. GPL-3.0-or-later.</Copyright>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/lekhanpro/FineTune-Windows</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/lekhanpro/FineTune-Windows</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+
+    <Version Condition="'$(Version)' == ''">$(FineTuneVersion)</Version>
+    <!-- AssemblyVersion/FileVersion must be purely numeric: strip any pre-release suffix. -->
+    <AssemblyVersion Condition="'$(AssemblyVersion)' == ''">$([System.Text.RegularExpressions.Regex]::Match('$(Version)', '^\d+\.\d+\.\d+').Value).0</AssemblyVersion>
+    <FileVersion Condition="'$(FileVersion)' == ''">$(AssemblyVersion)</FileVersion>
+    <InformationalVersion Condition="'$(InformationalVersion)' == ''">$(Version)</InformationalVersion>
+
+    <!-- Repository root, usable from any project. -->
+    <FineTuneRepoRoot>$(MSBuildThisFileDirectory)</FineTuneRepoRoot>
+  </PropertyGroup>
+
+  <!-- C# projects only -->
+  <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.csproj'">
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+    <!-- Reproducible builds: deterministic compiler output, normalised source paths in CI/release. -->
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true' Or '$(FINETUNE_REPRODUCIBLE)' == '1'">true</ContinuousIntegrationBuild>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- CS1591: missing XML doc comments; NU1603: approximate package match. -->
+    <NoWarn>$(NoWarn);CS1591;NU1603</NoWarn>
+  </PropertyGroup>
+</Project>

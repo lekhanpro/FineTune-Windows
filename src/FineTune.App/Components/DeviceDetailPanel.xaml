@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
+<UserControl
+    x:Class="FineTune.Components.DeviceDetailPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:c="using:FineTune.Components"
+    xmlns:ds="using:FineTune.DesignSystem"
+    xmlns:vm="using:FineTune.ViewModels"
+    IsTabStop="False">
+
+    <UserControl.Resources>
+        <c:SampleRateItemConverter x:Key="SampleRateItemConverter" />
+        <Style x:Key="DetailLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource FineTuneCaptionTextStyle}">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,12,0" />
+        </Style>
+        <Style x:Key="DetailValueStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="IsTextSelectionEnabled" Value="True" />
+        </Style>
+    </UserControl.Resources>
+
+    <Border Style="{StaticResource FineTuneRecessedCardStyle}">
+        <StackPanel Spacing="8">
+
+            <!-- Hog / Exclusive Mode warning banner -->
+            <Border Style="{StaticResource FineTuneCalloutBorderStyle}"
+                    Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.ExclusiveInUse), Mode=OneWay, FallbackValue=Collapsed}">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="WarningGlyph"
+                               Style="{StaticResource FineTuneGlyphTextStyle}"
+                               Foreground="{ThemeResource FineTuneWarningBrush}"
+                               VerticalAlignment="Top"
+                               Margin="0,2,0,0" />
+                    <TextBlock Grid.Column="1"
+                               Style="{StaticResource FineTuneCaptionTextStyle}"
+                               Text="{x:Bind ViewModel.ExclusiveWarning, Mode=OneWay}"
+                               TextWrapping="WrapWholeWords" />
+                </Grid>
+            </Border>
+
+            <Grid RowSpacing="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- Transport -->
+                <TextBlock Style="{StaticResource DetailLabelStyle}" Text="Transport" />
+                <TextBlock Grid.Column="1" Grid.ColumnSpan="2"
+                           Style="{StaticResource DetailValueStyle}"
+                           Text="{x:Bind ViewModel.TransportDisplayName, Mode=OneWay}" />
+
+                <!-- Sample rate -->
+                <TextBlock Grid.Row="1" Style="{StaticResource DetailLabelStyle}" Text="Sample rate" />
+                <ComboBox x:Name="SampleRateBox"
+                          Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"
+                          MinWidth="120"
+                          MinHeight="26"
+                          Padding="8,2,0,2"
+                          FontSize="12"
+                          HorizontalAlignment="Left"
+                          AutomationProperties.Name="Sample rate"
+                          ItemsSource="{x:Bind ViewModel.SampleRates, Mode=OneWay}"
+                          SelectedItem="{x:Bind ViewModel.SelectedSampleRate, Mode=TwoWay, Converter={StaticResource SampleRateItemConverter}}"
+                          IsEnabled="{x:Bind ds:XamlHelpers.Not(ViewModel.ExclusiveInUse), Mode=OneWay, FallbackValue=False}"
+                          Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.HasSampleRates), Mode=OneWay, FallbackValue=Collapsed}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SampleRateOption">
+                            <TextBlock Text="{x:Bind Label}" FontSize="12" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"
+                           Style="{StaticResource DetailValueStyle}"
+                           Foreground="{ThemeResource FineTuneTextSecondaryBrush}"
+                           Text="Unknown"
+                           Visibility="{x:Bind ds:XamlHelpers.Collapsed(ViewModel.HasSampleRates), Mode=OneWay, FallbackValue=Collapsed}" />
+
+                <!-- Format -->
+                <TextBlock Grid.Row="2" Style="{StaticResource DetailLabelStyle}" Text="Format" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2"
+                           Style="{StaticResource DetailValueStyle}"
+                           Text="{x:Bind ViewModel.FormatDescription, Mode=OneWay}" />
+
+                <!-- Device ID + copy -->
+                <TextBlock Grid.Row="3" Style="{StaticResource DetailLabelStyle}" Text="Device ID" />
+                <TextBlock x:Name="DeviceIdText"
+                           Grid.Row="3" Grid.Column="1"
+                           Style="{StaticResource DetailValueStyle}"
+                           FontFamily="Consolas"
+                           FontSize="11"
+                           TextTrimming="CharacterEllipsis"
+                           Text="{x:Bind ViewModel.Uid, Mode=OneWay}"
+                           ToolTipService.ToolTip="{x:Bind ViewModel.Uid, Mode=OneWay}" />
+                <StackPanel Grid.Row="3" Grid.Column="2" Orientation="Horizontal" Spacing="4" Margin="6,0,0,0">
+                    <TextBlock Style="{StaticResource FineTuneCaptionTextStyle}"
+                               Foreground="{StaticResource FineTuneAccentBrush}"
+                               Text="Copied"
+                               VerticalAlignment="Center"
+                               Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.ShowCopied), Mode=OneWay, FallbackValue=Collapsed}" />
+                    <Button x:Name="CopyButton"
+                            Style="{StaticResource FineTuneIconButtonStyle}"
+                            ToolTipService.ToolTip="Copy device ID"
+                            AutomationProperties.Name="Copy device ID"
+                            Click="OnCopyClick" />
+                </StackPanel>
+            </Grid>
+
+            <Border Height="1" Background="{ThemeResource FineTuneSeparatorBrush}" />
+
+            <!-- Volume tier badge + software volume toggle -->
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource FineTuneCapsuleBorderStyle}" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource FineTuneCapsuleTextStyle}"
+                               Text="{x:Bind ViewModel.VolumeTierBadge, Mode=OneWay}" />
+                </Border>
+                <TextBlock Grid.Column="1"
+                           FontSize="12"
+                           VerticalAlignment="Center"
+                           TextWrapping="WrapWholeWords"
+                           Text="Use FineTune's software volume" />
+                <ToggleSwitch Grid.Column="2"
+                              MinWidth="0"
+                              OnContent=""
+                              OffContent=""
+                              VerticalAlignment="Center"
+                              AutomationProperties.Name="Use FineTune's software volume"
+                              IsOn="{x:Bind ViewModel.UseSoftwareVolume, Mode=TwoWay}" />
+            </Grid>
+
+            <!-- Inline error (e.g. sample-rate change refused) -->
+            <TextBlock Style="{StaticResource FineTuneCaptionTextStyle}"
+                       Foreground="{ThemeResource FineTuneMuteRedBrush}"
+                       TextWrapping="WrapWholeWords"
+                       Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                       Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.HasError), Mode=OneWay, FallbackValue=Collapsed}" />
+        </StackPanel>
+    </Border>
+</UserControl>

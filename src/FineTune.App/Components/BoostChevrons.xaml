@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
+<UserControl
+    x:Class="FineTune.Components.BoostChevrons"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="False">
+    <Button x:Name="PART_Button"
+            Style="{StaticResource FineTuneIconButtonStyle}"
+            Width="34"
+            IsTabStop="False">
+        <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+            <!-- 1x: no chevrons; 2x/3x/4x: 1/2/3 stacked up-chevrons. -->
+            <Grid x:Name="ChevronStack" Width="8" Height="14" VerticalAlignment="Center">
+                <TextBlock x:Name="Chevron1" Style="{StaticResource FineTuneGlyphTextStyle}" FontSize="7" Text="&#xE70E;" VerticalAlignment="Bottom" />
+                <TextBlock x:Name="Chevron2" Style="{StaticResource FineTuneGlyphTextStyle}" FontSize="7" Text="&#xE70E;" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                <TextBlock x:Name="Chevron3" Style="{StaticResource FineTuneGlyphTextStyle}" FontSize="7" Text="&#xE70E;" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+            </Grid>
+            <TextBlock x:Name="Label"
+                       FontFamily="Segoe UI Variable Text,Segoe UI"
+                       FontSize="11"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center" />
+        </StackPanel>
+    </Button>
+</UserControl>

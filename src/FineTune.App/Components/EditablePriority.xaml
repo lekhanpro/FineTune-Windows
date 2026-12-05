@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
+<UserControl
+    x:Class="FineTune.Components.EditablePriority"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    MinWidth="22"
+    Height="20"
+    IsTabStop="False">
+    <Grid VerticalAlignment="Center">
+        <Border x:Name="LabelHost"
+                MinWidth="20"
+                Height="18"
+                Padding="5,0,5,0"
+                CornerRadius="9"
+                BorderThickness="1"
+                Background="{ThemeResource FineTuneBadgeBrush}"
+                BorderBrush="{ThemeResource FineTuneHairlineBrush}"
+                HorizontalAlignment="Center"
+                ToolTipService.ToolTip="Click to type a priority">
+            <TextBlock x:Name="Label"
+                       FontSize="11"
+                       FontWeight="SemiBold"
+                       Foreground="{ThemeResource FineTuneTextSecondaryBrush}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       TextAlignment="Center" />
+        </Border>
+        <TextBox x:Name="Editor"
+                 Style="{StaticResource FineTuneInlineEditorTextBoxStyle}"
+                 Width="34"
+                 TextAlignment="Center"
+                 Visibility="Collapsed"
+                 MaxLength="3"
+                 AutomationProperties.Name="Priority" />
+    </Grid>
+</UserControl>

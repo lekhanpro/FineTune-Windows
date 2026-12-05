@@ -1,0 +1,263 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
+<!--
+  Main tray popup (spec §6 "Main Tray Popup"): borderless topmost tool window, desktop acrylic + popupOverlay,
+  12 px DWM corners, sized by MenuBarPopupSize (Compact 470/12/560, Comfortable 510/16/660, Spacious 560/20/760).
+  Header: Output/Input pill | default device names (or Edit Mode hint) | Edit + Settings.
+  Body:   devices of the current tab (Edit Mode: drag reorder, inspector), paired Bluetooth (Edit Mode, Output),
+          apps (Normal: active + pinned inactive rows; Edit: 2-column pin / ignore grid).
+  Footer: Donate (https://ko-fi.com/ronitsingh10) | Quit (Ctrl+Q).
+  Window chrome, placement, light dismiss, VU polling and keyboard routing live in TrayPopupWindow.xaml.cs.
+-->
+<Window
+    x:Class="FineTune.Views.TrayPopupWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:c="using:FineTune.Components"
+    xmlns:ds="using:FineTune.DesignSystem"
+    xmlns:vm="using:FineTune.ViewModels">
+
+    <Grid
+        x:Name="RootGrid"
+        CornerRadius="{StaticResource FineTunePopupCornerRadius}"
+        PreviewKeyDown="OnRootPreviewKeyDown">
+
+        <!-- Opaque surface when desktop acrylic is unavailable (shown from code-behind). -->
+        <Border x:Name="FallbackSurface" Background="{ThemeResource FineTunePopupFallbackBrush}" Visibility="Collapsed" />
+        <!-- popupOverlay: white 50 % (light) / black 40 % (dark) over the acrylic backdrop. -->
+        <Border x:Name="OverlaySurface" Background="{ThemeResource FineTunePopupOverlayBrush}" />
+
+        <!-- Invisible focus target: receives keyboard input while no inner control has focus. -->
+        <ContentControl
+            x:Name="KeyboardSink"
+            Width="1"
+            Height="1"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Top"
+            IsTabStop="True"
+            TabIndex="0"
+            UseSystemFocusVisuals="False"
+            AutomationProperties.Name="FineTune" />
+
+        <Grid x:Name="ChromeGrid" RowSpacing="10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- ============================================================ header -->
+            <Grid x:Name="Header" Grid.Row="0" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <c:SegmentedPill
+                    x:Name="TabPill"
+                    Grid.Column="0"
+                    VerticalAlignment="Center"
+                    SegmentWidth="{StaticResource FineTuneSegmentButtonSize}"
+                    SegmentHeight="{StaticResource FineTuneSegmentButtonSize}"
+                    SelectedIndex="{x:Bind ViewModel.SelectedTabIndex, Mode=TwoWay}" />
+
+                <TextBlock
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    HorizontalAlignment="Center"
+                    TextAlignment="Center"
+                    FontSize="12"
+                    Foreground="{ThemeResource FineTuneTextSecondaryBrush}"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="NoWrap"
+                    MaxLines="1"
+                    Text="{x:Bind ViewModel.HeaderTitle, Mode=OneWay}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.HeaderTitle, Mode=OneWay}" />
+
+                <Button
+                    x:Name="EditButton"
+                    Grid.Column="2"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource FineTuneHeaderIconButtonStyle}"
+                    Content="{x:Bind ViewModel.EditModeGlyph, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.ToggleEditModeCommand}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.EditModeToolTip, Mode=OneWay}"
+                    AutomationProperties.Name="{x:Bind ViewModel.EditModeToolTip, Mode=OneWay}" />
+
+                <Button
+                    x:Name="SettingsButton"
+                    Grid.Column="3"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource FineTuneHeaderIconButtonStyle}"
+                    Command="{x:Bind ViewModel.OpenSettingsCommand}"
+                    ToolTipService.ToolTip="Settings"
+                    AutomationProperties.Name="Settings" />
+            </Grid>
+
+            <!-- ============================================================ body -->
+            <ScrollViewer
+                x:Name="BodyScroll"
+                Grid.Row="1"
+                IsTabStop="False"
+                HorizontalScrollMode="Disabled"
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollMode="Auto"
+                VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="BodyPanel" Spacing="10">
+
+                    <!-- ==== devices -->
+                    <StackPanel Spacing="2">
+                        <TextBlock
+                            Margin="8,0,0,2"
+                            Style="{StaticResource FineTuneSectionHeaderTextStyle}"
+                            Text="{x:Bind ViewModel.DevicesSectionTitle, Mode=OneWay}" />
+
+                        <ItemsControl
+                            x:Name="DevicesList"
+                            IsTabStop="False"
+                            ItemsSource="{x:Bind ViewModel.DeviceRows}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="2" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:DeviceRowViewModel">
+                                    <c:DeviceRow ViewModel="{x:Bind}" ReorderDrag="OnDeviceReorderDrag" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock
+                            Margin="8,6,8,6"
+                            Style="{StaticResource FineTuneCaptionTextStyle}"
+                            Text="{x:Bind ViewModel.NoDevicesText, Mode=OneWay}"
+                            Visibility="{x:Bind ds:XamlHelpers.Collapsed(ViewModel.HasDevices), Mode=OneWay}" />
+                    </StackPanel>
+
+                    <!-- ==== paired Bluetooth (Edit Mode, Output tab) -->
+                    <StackPanel
+                        Spacing="2"
+                        Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.ShowPairedSection), Mode=OneWay}">
+                        <TextBlock
+                            Margin="8,0,0,2"
+                            Style="{StaticResource FineTuneSectionHeaderTextStyle}"
+                            Text="{x:Bind ViewModel.PairedSectionTitle}" />
+                        <StackPanel
+                            Margin="8,4,8,4"
+                            Orientation="Horizontal"
+                            Spacing="8"
+                            Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.ShowBluetoothOffHint), Mode=OneWay}">
+                            <TextBlock x:Name="BluetoothGlyph" Style="{StaticResource FineTuneGlyphTextStyle}" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Style="{StaticResource FineTuneCaptionTextStyle}"
+                                Text="{x:Bind ViewModel.BluetoothOffHint}" />
+                        </StackPanel>
+                        <ItemsControl IsTabStop="False" ItemsSource="{x:Bind ViewModel.PairedDevices}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="2" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PairedDeviceRowViewModel">
+                                    <c:PairedDeviceRow ViewModel="{x:Bind}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <!-- ==== apps -->
+                    <StackPanel Spacing="2">
+                        <TextBlock
+                            Margin="8,0,0,2"
+                            Style="{StaticResource FineTuneSectionHeaderTextStyle}"
+                            Text="{x:Bind ViewModel.AppsSectionTitle}" />
+
+                        <!-- Normal Mode: active apps (AppRow) + pinned inactive apps (InactiveAppRow). -->
+                        <ItemsControl
+                            x:Name="AppsList"
+                            Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.IsNormalMode), Mode=OneWay}"
+                            IsTabStop="False"
+                            ItemsSource="{x:Bind ViewModel.AppRows}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="2" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AppRowViewModel">
+                                    <Grid>
+                                        <c:AppRow
+                                            x:Name="ActiveRow"
+                                            x:Load="{x:Bind IsActive, Mode=OneWay}"
+                                            ViewModel="{x:Bind}" />
+                                        <c:InactiveAppRow
+                                            x:Name="InactiveRow"
+                                            x:Load="{x:Bind IsInactive, Mode=OneWay}"
+                                            ViewModel="{x:Bind}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Edit Mode: compact 2-column grid with pin / ignore toggles (all apps incl. ignored). -->
+                        <ItemsControl
+                            x:Name="AppsGrid"
+                            Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.IsEditMode), Mode=OneWay}"
+                            IsTabStop="False"
+                            ItemsSource="{x:Bind ViewModel.AppRows}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <c:TwoColumnPanel ColumnSpacing="4" RowSpacing="2" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AppRowViewModel">
+                                    <c:AppRow ViewModel="{x:Bind}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock
+                            Margin="8,6,8,6"
+                            Style="{StaticResource FineTuneCaptionTextStyle}"
+                            Text="{x:Bind ViewModel.NoAppsText}"
+                            Visibility="{x:Bind ds:XamlHelpers.Collapsed(ViewModel.HasApps), Mode=OneWay}" />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ============================================================ footer -->
+            <Grid x:Name="Footer" Grid.Row="2">
+                <Button
+                    HorizontalAlignment="Left"
+                    Style="{StaticResource FineTuneTextButtonStyle}"
+                    Command="{x:Bind ViewModel.DonateCommand}"
+                    ToolTipService.ToolTip="Support FineTune on Ko-fi"
+                    AutomationProperties.Name="Donate">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock
+                            x:Name="HeartGlyph"
+                            VerticalAlignment="Center"
+                            FontFamily="{StaticResource FineTuneIconFontFamily}"
+                            FontSize="12"
+                            Foreground="{ThemeResource FineTuneMuteRedBrush}" />
+                        <TextBlock VerticalAlignment="Center" Text="Donate" />
+                    </StackPanel>
+                </Button>
+                <Button
+                    HorizontalAlignment="Right"
+                    Style="{StaticResource FineTuneTextButtonStyle}"
+                    Content="Quit"
+                    Command="{x:Bind ViewModel.QuitCommand}"
+                    ToolTipService.ToolTip="Quit FineTune (Ctrl+Q)"
+                    AutomationProperties.Name="Quit FineTune" />
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

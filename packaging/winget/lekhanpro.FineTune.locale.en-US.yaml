@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
+# winget default locale manifest template. Placeholders: {{VERSION}}.
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: lekhanpro.FineTune
+PackageVersion: {{VERSION}}
+PackageLocale: en-US
+Publisher: FineTune for Windows contributors
+PublisherUrl: https://github.com/lekhanpro
+PublisherSupportUrl: https://github.com/lekhanpro/FineTune-Windows/issues
+Author: FineTune for Windows contributors (original FineTune by Ronit Singh)
+PackageName: FineTune
+PackageUrl: https://github.com/lekhanpro/FineTune-Windows
+License: GPL-3.0-or-later
+LicenseUrl: https://github.com/lekhanpro/FineTune-Windows/blob/main/LICENSE
+Copyright: Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
+ShortDescription: Per-app volume, EQ, boost, AutoEQ and output routing from the Windows system tray.
+Description: |-
+  FineTune for Windows is a free, open-source port of FineTune for macOS by Ronit Singh.
+  It gives every app its own volume slider, mute and VU meter, a 10-band EQ with presets,
+  2x/3x/4x boost with a soft limiter, per-device AutoEQ headphone correction, ISO 226 loudness
+  compensation, per-app routing to one or several output devices, device priority with
+  auto-switching, input device lock, DDC/CI monitor volume, media-key HUDs, global hotkeys and
+  a finetune:// URL scheme. Works without a driver; the optional FineTune Audio Sink enables
+  the full DSP engine.
+Moniker: finetune
+Tags:
+  - audio
+  - volume
+  - mixer
+  - equalizer
+  - eq
+  - autoeq
+  - per-app-volume
+  - audio-routing
+  - tray
+  - wasapi
+ReleaseNotesUrl: https://github.com/lekhanpro/FineTune-Windows/releases/tag/v{{VERSION}}
+Documentations:
+  - DocumentLabel: Guides
+    DocumentUrl: https://github.com/lekhanpro/FineTune-Windows/tree/main/guide
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

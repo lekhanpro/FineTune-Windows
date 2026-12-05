@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
+<UserControl
+    x:Class="FineTune.Components.PairedDeviceRow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:c="using:FineTune.Components"
+    xmlns:ds="using:FineTune.DesignSystem"
+    IsTabStop="False">
+
+    <Border Style="{StaticResource FineTuneRowBorderStyle}"
+            MinHeight="{StaticResource FineTuneRowMinHeight}"
+            ds:RowHover.IsEnabled="True">
+        <Grid ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <c:DeviceBadge VerticalAlignment="Center"
+                           Glyph="{x:Bind ViewModel.Glyph, Mode=OneWay}"
+                           IsDefault="False"
+                           Opacity="0.8" />
+
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                <TextBlock Style="{StaticResource FineTuneRowTitleTextStyle}"
+                           Text="{x:Bind ViewModel.Name, Mode=OneWay}"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Style="{StaticResource FineTuneRowSubtitleTextStyle}"
+                           Foreground="{ThemeResource FineTuneMuteRedBrush}"
+                           Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                           TextWrapping="WrapWholeWords"
+                           MaxLines="2"
+                           Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.HasError), Mode=OneWay, FallbackValue=Collapsed}" />
+                <TextBlock Style="{StaticResource FineTuneRowSubtitleTextStyle}"
+                           Text="Connecting…"
+                           Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.IsConnecting), Mode=OneWay, FallbackValue=Collapsed}" />
+            </StackPanel>
+
+            <Grid Grid.Column="2" VerticalAlignment="Center" MinWidth="72">
+                <Button Style="{StaticResource FineTuneTextButtonStyle}"
+                        HorizontalAlignment="Right"
+                        Content="{x:Bind ViewModel.ConnectText, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.ConnectCommand, Mode=OneWay}"
+                        AutomationProperties.Name="{x:Bind c:PairedDeviceRow.ConnectAutomationName(ViewModel.Name), Mode=OneWay}"
+                        Visibility="{x:Bind ds:XamlHelpers.Collapsed(ViewModel.IsConnecting), Mode=OneWay, FallbackValue=Collapsed}" />
+                <ProgressRing Width="16"
+                              Height="16"
+                              HorizontalAlignment="Right"
+                              Margin="0,0,8,0"
+                              IsActive="{x:Bind ViewModel.IsConnecting, Mode=OneWay}"
+                              Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.IsConnecting), Mode=OneWay, FallbackValue=Collapsed}"
+                              AutomationProperties.Name="Connecting" />
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>

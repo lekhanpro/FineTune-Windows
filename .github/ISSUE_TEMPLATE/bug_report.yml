@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
+name: Bug report
+description: Something in FineTune for Windows does not work as expected.
+title: "[Bug]: "
+labels: [bug, triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please check the
+        [troubleshooting guide](https://github.com/lekhanpro/FineTune-Windows/blob/main/guide/troubleshooting.md)
+        and search existing issues first. For problems with a specific audio device (Bluetooth,
+        USB DAC, HDMI/DisplayPort monitor, DDC/CI) use the **Audio device issue** form instead.
+
+  - type: input
+    id: version
+    attributes:
+      label: FineTune version
+      description: Settings > About, e.g. 1.0.0
+      placeholder: 1.0.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install FineTune?
+      options:
+        - Installer (FineTuneSetup-win-*.exe)
+        - winget
+        - Scoop
+        - Portable zip
+        - Built from source
+    validations:
+      required: true
+
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and build
+      description: Run `winver`, e.g. "Windows 11 24H2 (26100.2605)"
+      placeholder: Windows 11 24H2 (26100.2605)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: arch
+    attributes:
+      label: Architecture
+      options:
+        - x64
+        - arm64
+    validations:
+      required: true
+
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Engine mode
+      description: Settings > Audio shows whether the full DSP engine (FineTune Audio Sink) is active.
+      options:
+        - Driverless (Tier B)
+        - Full DSP engine with FineTune Audio Sink (Tier A)
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the problem. Include the app(s) involved, e.g. spotify.exe.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the tray popup
+        2. Set Spotify to 40 %
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Attach or paste the newest file from `%LOCALAPPDATA%\FineTune\Logs\`. Remove anything
+        you consider private. If an app stayed silent after a crash, also attach
+        `%LOCALAPPDATA%\FineTune\active_tapped_pids.json` if it exists.
+      render: text
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and this has not been reported.
+          required: true
+        - label: This is about the Windows port, not the macOS app (those go to ronitsingh10/FineTune).
+          required: true

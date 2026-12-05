@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
+# winget installer manifest template. Placeholders: {{VERSION}}, {{SHA256_SETUP_X64}},
+# {{SHA256_SETUP_ARM64}}, {{RELEASE_DATE}} (YYYY-MM-DD). Hashes come from SHA256SUMS.txt.
+# The installers are Velopack Setup.exe bootstrappers: per-user, no elevation, silent with --silent.
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+PackageIdentifier: lekhanpro.FineTune
+PackageVersion: {{VERSION}}
+MinimumOSVersion: 10.0.20348.0
+InstallerType: exe
+Scope: user
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+InstallerSwitches:
+  Silent: --silent
+  SilentWithProgress: --silent
+UpgradeBehavior: install
+ElevationRequirement: elevationProhibited
+Protocols:
+  - finetune
+ReleaseDate: {{RELEASE_DATE}}
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/lekhanpro/FineTune-Windows/releases/download/v{{VERSION}}/FineTuneSetup-win-x64.exe
+    InstallerSha256: {{SHA256_SETUP_X64}}
+  - Architecture: arm64
+    InstallerUrl: https://github.com/lekhanpro/FineTune-Windows/releases/download/v{{VERSION}}/FineTuneSetup-win-arm64.exe
+    InstallerSha256: {{SHA256_SETUP_ARM64}}
+ManifestType: installer
+ManifestVersion: 1.6.0

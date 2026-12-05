@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
+#
+# URLs lychee must not check (one regular expression per line).
+# - finetune:// URLs are FineTune's own URL scheme, not web links.
+# - The Scoop bucket and winget package only exist after the first release.
+# - GitHub pages that require a signed-in user.
+# - Placeholder hosts used in examples.
+^finetune://
+^https://github\.com/lekhanpro/scoop-bucket
+^https://github\.com/microsoft/winget-pkgs/tree/master/manifests/l/lekhanpro
+^https://github\.com/lekhanpro/FineTune-Windows/security/advisories/new
+^https://github\.com/lekhanpro/FineTune-Windows/releases/latest/download/
+^https?://localhost
+^https?://127\.0\.0\.1
+^https://example\.(com|org)
+^https://github\.com/lekhanpro/FineTune-Windows/releases/tag/

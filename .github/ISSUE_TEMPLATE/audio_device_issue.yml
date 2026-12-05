@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
+name: Audio device issue
+description: A specific output or input device misbehaves (volume, routing, switching, Bluetooth, DDC/CI, AutoEQ).
+title: "[Device]: "
+labels: [audio-device, triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Device problems depend heavily on the hardware and driver, so the details below matter.
+        Open the tray popup, enter Edit Mode (pencil) and expand the device's **info** panel to
+        find the transport, format, sample rate, volume tier and device ID.
+
+  - type: input
+    id: version
+    attributes:
+      label: FineTune version
+      placeholder: 1.0.0
+    validations:
+      required: true
+
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and build (winver)
+      placeholder: Windows 11 24H2 (26100.2605)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: arch
+    attributes:
+      label: Architecture
+      options:
+        - x64
+        - arm64
+    validations:
+      required: true
+
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Engine mode
+      options:
+        - Driverless (Tier B)
+        - Full DSP engine with FineTune Audio Sink (Tier A)
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Device make and model
+      placeholder: Sony WH-1000XM5 / FiiO K7 / Dell U2723QE speakers
+    validations:
+      required: true
+
+  - type: dropdown
+    id: transport
+    attributes:
+      label: Connection
+      options:
+        - Bluetooth (A2DP / HFP)
+        - Bluetooth LE Audio
+        - USB
+        - HDMI
+        - DisplayPort
+        - 3.5 mm / built-in jack
+        - S/PDIF / optical
+        - Virtual device
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: volume-tier
+    attributes:
+      label: Volume tier shown in the device inspector
+      options:
+        - Hardware
+        - DDC/CI
+        - Software
+        - Not shown / not sure
+    validations:
+      required: true
+
+  - type: input
+    id: format
+    attributes:
+      label: Format and sample rate from the device inspector
+      placeholder: 48 kHz, 24-bit, PCM
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: What goes wrong?
+      multiple: true
+      options:
+        - Volume or mute does not apply / jumps / loops
+        - Device not listed or listed twice
+        - Priority auto-switch / fallback / restore
+        - Input device lock
+        - Per-app routing (single device)
+        - Multi-device output (sync, dropouts, drift)
+        - Bluetooth connect / A2DP and HFP switching
+        - DDC/CI monitor volume
+        - AutoEQ profile
+        - Exclusive mode / device in use
+        - Crackles, clicks or dropouts
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened, and how to reproduce it
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The newest file from `%LOCALAPPDATA%\FineTune\Logs\`.
+      render: text
