@@ -68,7 +68,7 @@ TEST(SpscRing_InterleavedProducerConsumerPreservesSequence) {
     r.prepare(4096);
     ft_test_util::Noise sizes(77u);
     std::vector<float> in(1500), out(1500);
-    unsigned long produced = 0, consumed = 0;
+    size_t produced = 0, consumed = 0;
     bool inOrder = true;
     for (int iter = 0; iter < 20000; ++iter) {
         const size_t w = static_cast<size_t>((sizes.next(0.5f) + 0.5f) * 1499.0f) + 1;
