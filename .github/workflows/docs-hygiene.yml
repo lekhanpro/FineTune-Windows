@@ -49,6 +49,7 @@ jobs:
             --exclude-path .tools
             --exclude-path .nuget
             --exclude-path build
+            --exclude-path tests/FineTune.App.Tests/TestData
             './**/*.md'
           fail: true
           token: ${{ github.token }}
