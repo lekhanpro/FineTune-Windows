@@ -115,7 +115,9 @@ function Resolve-RepoPath([string] $path) {
 
 function Invoke-Native([string] $exe, [string[]] $arguments) {
     Write-Host ("   > {0} {1}" -f $exe, ($arguments -join ' '))
-    & $exe @arguments
+    # Send tool output to the host, not the pipeline: otherwise a function that calls Invoke-Native
+    # and then returns a value (Build-Engine, Install-Vpk) returns the tool output as well.
+    & $exe @arguments | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "'$exe' failed with exit code $LASTEXITCODE." }
 }
 
