@@ -394,7 +394,7 @@ try {
     if (-not $SkipTests) {
         if (Test-Path -LiteralPath $TestProject) {
             Write-Step 'Managed tests (xUnit)'
-            Invoke-Native 'dotnet' @('test', $TestProject, '-c', $Configuration, '--nologo')
+            Invoke-Native 'dotnet' @('test', $TestProject, '-c', $Configuration, '--nologo', '-p:Platform=AnyCPU')
         } else {
             Write-Warning "Test project not found: $TestProject"
         }
