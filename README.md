@@ -62,19 +62,6 @@ Screenshots are **coming soon**. They will be real captures of the app, taken as
 FineTune runs on **Windows 10 21H2 (build 19044) or later**, on **x64** and **arm64** PCs. It is
 self-contained: no .NET or Windows App SDK runtime needs to be installed.
 
-### winget
-
-```powershell
-winget install lekhanpro.FineTune
-```
-
-### Scoop
-
-```powershell
-scoop bucket add lekhanpro https://github.com/lekhanpro/scoop-bucket
-scoop install finetune
-```
-
 ### Installer or portable zip
 
 Download from [Releases](https://github.com/lekhanpro/FineTune-Windows/releases/latest):
@@ -87,6 +74,15 @@ Download from [Releases](https://github.com/lekhanpro/FineTune-Windows/releases/
 | `SHA256SUMS.txt` | Checksums; releases also carry GitHub build-provenance attestations. |
 
 Not sure which architecture you have? **Settings > System > About > System type**.
+
+The binaries are not code-signed yet, so Windows SmartScreen may warn on first run
+(**More info > Run anyway**). The driver zip is only attached once the driver builds in CI;
+the first release ships without it.
+
+### Package managers (coming soon)
+
+winget (`lekhanpro.FineTune`) and a Scoop bucket are prepared under `packaging/` but are not
+published yet. Until they are, install from Releases.
 
 ### Optional: the full DSP engine
 
