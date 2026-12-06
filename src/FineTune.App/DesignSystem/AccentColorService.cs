@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
 
+using FineTune.Material;
+using FineTune.Material.ColorScience;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
-using Windows.UI.ViewManagement;
 
 namespace FineTune.DesignSystem;
 
 /// <summary>
-/// Keeps the <c>FineTuneAccent*</c> resources in sync with the Windows system accent colour
-/// (<c>UISettings.GetColorValue(UIColorType.Accent)</c>, spec §6). The brushes declared in <c>ThemeResources.xaml</c>
-/// are mutated in place so every <c>{StaticResource}</c> / <c>{ThemeResource}</c> consumer updates live.
-/// Call <see cref="Start"/> once on the UI thread after the resources are merged.
+/// Legacy resource bridge kept as a thin alias layer over the Material 3 theme. On every
+/// <see cref="ThemeService.ThemeChanged"/> (including <c>Started</c>) it binds the retired <c>FineTune*Brush</c> keys of
+/// the <c>ThemeResources.xaml</c> Light / Dark theme dictionaries to the <b>same live brush instances</b> as their M3
+/// roles (<see cref="ThemeBrushes.LegacyAliases"/>), so <c>{ThemeResource FineTune…}</c> consumers follow the seed colour,
+/// light/dark and contrast changes. <c>FineTuneAccent*</c> mirror M3 <c>Primary</c>. New code should use the
+/// <c>M3*</c> resources directly. Call <see cref="Start"/> once on the UI thread (before or after
+/// <c>ThemeService.Current.Start</c>; binding happens as soon as the theme service has started).
 /// </summary>
 public static class AccentColorService
 {
@@ -23,26 +27,32 @@ public static class AccentColorService
     public const string AccentDark1BrushKey = "FineTuneAccentDark1Brush";
     public const string AccentGradientBrushKey = "FineTuneAccentGradientBrush";
 
-    private static UISettings? _settings;
+    /// <summary>Key that identifies the legacy dictionary (<c>ThemeResources.xaml</c>) among the merged dictionaries.</summary>
+    private const string LegacyMarkerKey = "FineTuneHoverSurfaceBrush";
+
+    /// <summary>Alpha of the second gradient stop (upstream badge: accent → accent at 78 %).</summary>
+    private const byte GradientEndAlpha = 0xC7;
+
     private static ResourceDictionary? _resources;
     private static DispatcherQueue? _dispatcher;
+    private static bool _subscribed;
     private static Color _current = DesignTokens.FallbackAccent;
-    private static Color _light1 = Lighten(DesignTokens.FallbackAccent, 0.18);
-    private static Color _dark1 = Darken(DesignTokens.FallbackAccent, 0.18);
+    private static Color _light1 = DesignTokens.FallbackAccent;
+    private static Color _dark1 = DesignTokens.FallbackAccent;
 
-    /// <summary>Current system accent colour.</summary>
+    /// <summary>Current seed colour (Windows accent or the user's seed).</summary>
     public static Color Current => _current;
 
-    /// <summary>Lighter accent shade (<c>UIColorType.AccentLight1</c>).</summary>
+    /// <summary>M3 Primary of the dark scheme (lighter tone).</summary>
     public static Color Light1 => _light1;
 
-    /// <summary>Darker accent shade (<c>UIColorType.AccentDark1</c>).</summary>
+    /// <summary>M3 Primary of the light scheme (darker tone).</summary>
     public static Color Dark1 => _dark1;
 
-    /// <summary>Raised on the UI thread after the accent resources changed.</summary>
+    /// <summary>Raised on the UI thread after the aliases were re-bound / recoloured.</summary>
     public static event EventHandler? AccentChanged;
 
-    /// <summary>Reads the current accent, writes the resources and subscribes to changes.</summary>
+    /// <summary>Starts following <see cref="ThemeService.ThemeChanged"/> and binds the aliases when possible.</summary>
     public static void Start(ResourceDictionary resources, DispatcherQueue dispatcher)
     {
         ArgumentNullException.ThrowIfNull(resources);
@@ -50,94 +60,98 @@ public static class AccentColorService
         Stop();
         _resources = resources;
         _dispatcher = dispatcher;
-        try
-        {
-            _settings = new UISettings();
-            _settings.ColorValuesChanged += OnColorValuesChanged;
-        }
-        catch (Exception)
-        {
-            _settings = null; // UISettings unavailable (very old OS / restricted session): keep the fallback accent.
-        }
+        ThemeService.Current.ThemeChanged += OnThemeChanged;
+        _subscribed = true;
         Refresh();
     }
 
-    /// <summary>Unsubscribes from <c>UISettings.ColorValuesChanged</c>.</summary>
+    /// <summary>Stops following <see cref="ThemeService.ThemeChanged"/> (the aliases keep their brushes).</summary>
     public static void Stop()
     {
-        if (_settings is not null)
+        if (_subscribed)
         {
-            _settings.ColorValuesChanged -= OnColorValuesChanged;
-            _settings = null;
+            ThemeService.Current.ThemeChanged -= OnThemeChanged;
+            _subscribed = false;
         }
         _resources = null;
         _dispatcher = null;
     }
 
-    /// <summary>Re-reads the accent colours and updates the resources (UI thread).</summary>
+    /// <summary>Re-reads the M3 colours and re-binds the aliases (UI thread).</summary>
     public static void Refresh()
     {
-        if (_settings is not null)
+        var theme = ThemeService.Current;
+        if (!theme.IsStarted || theme.LightScheme is null || theme.DarkScheme is null)
         {
-            try
-            {
-                _current = _settings.GetColorValue(UIColorType.Accent);
-                _light1 = _settings.GetColorValue(UIColorType.AccentLight1);
-                _dark1 = _settings.GetColorValue(UIColorType.AccentDark1);
-            }
-            catch (Exception)
-            {
-                _current = DesignTokens.FallbackAccent;
-                _light1 = Lighten(_current, 0.18);
-                _dark1 = Darken(_current, 0.18);
-            }
+            // Not started: reading ThemeService.Palette now would create a detached palette. Wait for ThemeChanged(Started).
+            _current = _light1 = _dark1 = DesignTokens.FallbackAccent;
+            return;
         }
-        if (_resources is not null) ApplyTo(_resources);
+        _current = ThemeService.ToColor(theme.SeedArgb);
+        _dark1 = theme.GetColor(MaterialColorRole.Primary, dark: false);
+        _light1 = theme.GetColor(MaterialColorRole.Primary, dark: true);
+        if (_resources is not null) BindAliases(_resources, theme);
         AccentChanged?.Invoke(null, EventArgs.Empty);
     }
 
-    private static void OnColorValuesChanged(UISettings sender, object args)
+    private static void OnThemeChanged(object? sender, ThemeChangedEventArgs e)
     {
-        // Raised on a background thread.
         var dispatcher = _dispatcher;
-        dispatcher?.TryEnqueue(DispatcherQueuePriority.Normal, Refresh);
+        if (dispatcher is null || dispatcher.HasThreadAccess) Refresh();
+        else dispatcher.TryEnqueue(DispatcherQueuePriority.Normal, Refresh);
     }
 
-    private static void ApplyTo(ResourceDictionary resources)
+    private static void BindAliases(ResourceDictionary appResources, ThemeService theme)
     {
-        resources[AccentColorKey] = _current;
-        SetBrushColor(resources, AccentBrushKey, _current);
-        SetBrushColor(resources, AccentLight1BrushKey, _light1);
-        SetBrushColor(resources, AccentDark1BrushKey, _dark1);
-        if (Find(resources, AccentGradientBrushKey) is LinearGradientBrush gradient && gradient.GradientStops.Count >= 2)
+        ResourceDictionary? legacy = FindLegacyDictionary(appResources);
+        if (legacy is null) return;
+        ResourceDictionary palette = theme.Palette;
+        BindTheme(legacy, palette, ThemeService.LightKey, theme.GetColor(MaterialColorRole.Primary, dark: false));
+        BindTheme(legacy, palette, ThemeService.DarkKey, theme.GetColor(MaterialColorRole.Primary, dark: true));
+    }
+
+    private static void BindTheme(ResourceDictionary legacy, ResourceDictionary palette, string themeKey, Color primary)
+    {
+        if (!legacy.ThemeDictionaries.TryGetValue(themeKey, out object? l) || l is not ResourceDictionary legacyTheme) return;
+        if (!palette.ThemeDictionaries.TryGetValue(themeKey, out object? p) || p is not ResourceDictionary paletteTheme) return;
+
+        foreach (var (legacyKey, m3Key) in ThemeBrushes.LegacyAliases)
         {
-            gradient.GradientStops[0].Color = _light1;
-            gradient.GradientStops[gradient.GradientStops.Count - 1].Color = _dark1;
+            if (legacyKey == AccentGradientBrushKey) continue;
+            if (!paletteTheme.TryGetValue(m3Key, out object? value) || value is not Brush brush) continue;
+            if (legacyTheme.TryGetValue(legacyKey, out object? existing) && ReferenceEquals(existing, brush)) continue;
+            legacyTheme[legacyKey] = brush;
+        }
+
+        legacyTheme[AccentColorKey] = primary;
+        Color end = Color.FromArgb(GradientEndAlpha, primary.R, primary.G, primary.B);
+        if (legacyTheme.TryGetValue(AccentGradientBrushKey, out object? g) && g is LinearGradientBrush gradient && gradient.GradientStops.Count >= 2)
+        {
+            gradient.GradientStops[0].Color = primary;
+            gradient.GradientStops[gradient.GradientStops.Count - 1].Color = end;
         }
         else
         {
-            resources[AccentGradientBrushKey] = CreateGradient(_light1, _dark1);
+            legacyTheme[AccentGradientBrushKey] = CreateGradient(primary, end);
         }
     }
 
-    private static void SetBrushColor(ResourceDictionary resources, string key, Color color)
+    private static ResourceDictionary? FindLegacyDictionary(ResourceDictionary dictionary)
     {
-        if (Find(resources, key) is SolidColorBrush brush) brush.Color = color;
-        else resources[key] = new SolidColorBrush(color);
-    }
-
-    private static object? Find(ResourceDictionary dictionary, string key)
-    {
-        if (dictionary.TryGetValue(key, out object? value)) return value;
-        foreach (var merged in dictionary.MergedDictionaries)
+        if (dictionary.ThemeDictionaries.TryGetValue(ThemeService.LightKey, out object? light)
+            && light is ResourceDictionary lightDict && lightDict.ContainsKey(LegacyMarkerKey))
         {
-            object? found = Find(merged, key);
+            return dictionary;
+        }
+        foreach (ResourceDictionary merged in dictionary.MergedDictionaries)
+        {
+            ResourceDictionary? found = FindLegacyDictionary(merged);
             if (found is not null) return found;
         }
         return null;
     }
 
-    /// <summary>Default-device badge gradient (top-left light → bottom-right dark).</summary>
+    /// <summary>Two-stop diagonal gradient (top-left → bottom-right).</summary>
     public static LinearGradientBrush CreateGradient(Color from, Color to)
     {
         var brush = new LinearGradientBrush
@@ -149,16 +163,4 @@ public static class AccentColorService
         brush.GradientStops.Add(new GradientStop { Color = to, Offset = 1 });
         return brush;
     }
-
-    private static Color Lighten(Color c, double amount) => Color.FromArgb(
-        c.A,
-        (byte)Math.Round(c.R + (255 - c.R) * amount),
-        (byte)Math.Round(c.G + (255 - c.G) * amount),
-        (byte)Math.Round(c.B + (255 - c.B) * amount));
-
-    private static Color Darken(Color c, double amount) => Color.FromArgb(
-        c.A,
-        (byte)Math.Round(c.R * (1 - amount)),
-        (byte)Math.Round(c.G * (1 - amount)),
-        (byte)Math.Round(c.B * (1 - amount)));
 }

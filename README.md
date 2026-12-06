@@ -24,7 +24,12 @@ mixer. It aims for functional, mathematical and UX parity with the original: the
 square-law volume curve, the same 10-band EQ and 20 presets, the same AutoEQ headphone
 correction, the same ISO 226:2023 loudness compensation and BS.1770 loudness equalization, the
 same device-priority logic and the same keyboard-driven popup, rebuilt on native Windows audio
-APIs (C++20 / WASAPI) with a WinUI 3 interface.
+APIs (C++20 / WASAPI) with a WinUI 3 interface in a **Material 3 Expressive** visual language
+(Google Pixel / Material You style).
+
+On top of the macOS feature set, the Windows port adds a local **Jam Room** (play an instrument
+through your PC with monitoring, effects, metronome, tuner and recording), **Scenes** (saved
+mixes), a **live spectrum analyser** behind the EQ, a **per-app recorder** and a **sleep timer**.
 
 > [!NOTE]
 > **Credit where it is due.** FineTune was designed and written by Ronit Singh for macOS. This
@@ -39,6 +44,7 @@ APIs (C++20 / WASAPI) with a WinUI 3 interface.
 - [Quick start](#quick-start)
 - [How it works](#how-it-works)
 - [Feature catalog](#feature-catalog)
+- [Windows-only extras](#windows-only-extras)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Documentation](#documentation)
 - [Build from source](#build-from-source)
@@ -164,8 +170,15 @@ The full design, with thread model, CrashGuard flow and the native C ABI, is in
 | `finetune://` URL scheme | ✅ | ✅ | ✅ |
 | Alert (system sounds) volume | ✅ | ✅ | ✅ |
 | Separate system-sounds output device | ✅ | ⚠️ follows the Windows default device | ⚠️ follows the Windows default device |
-| Acrylic tray popup, full keyboard navigation, 3 sizes, themes, 5 tray icon styles | ✅ | ✅ | ✅ |
+| Tray popup, full keyboard navigation, 3 sizes, themes, 5 tray icon styles | ✅ | ✅ | ✅ |
 | Launch at login, automatic updates | ✅ | ✅ | ✅ |
+| Material 3 Expressive design, dynamic colour from the Windows accent or a chosen seed | — | ✅ | ✅ |
+| Jam Room: live input monitoring, gain, noise gate, EQ, room reverb, backing-track ducking | — | ✅ | ✅ |
+| Jam Room: metronome with tap tempo and count-in, chromatic tuner, WAV recording | — | ✅ | ✅ |
+| Scenes: save and recall whole mixes, `finetune://scene?name=`, auto-apply per device | — | ✅ | ✅ |
+| Live 48-bar spectrum analyser behind the EQ sliders | — | ✅ | ✅ (process loopback) |
+| Per-app recorder to WAV (32-bit float) | — | ✅ | ✅ (process loopback) |
+| Sleep timer with a 60 s fade to silence | — | ✅ | ✅ |
 
 In driverless mode, features that need audio samples show an inline badge with a one-click
 **Enable Full DSP Engine** action.
@@ -182,6 +195,31 @@ In driverless mode, features that need audio samples show an inline badge with a
   +6/-4 dB), slow gain smoothing. Loudness compensation: ISO 226:2023 contours fitted to four
   biquads, driven by device × app volume.
 - Soft limiter: transparent below 0.95, asymptotic above, output always within ±1.0.
+
+## Windows-only extras
+
+- **Material 3 Expressive design.** Every surface (popup, settings, HUDs, tray menu and the new
+  screens) uses FineTune's own Material 3 control library: thick rounded sliders with stop
+  indicators, shape-morphing buttons, spring motion (respects *Animation effects off*), Roboto Flex
+  type and Material Symbols icons. Colours come from a C# port of material-color-utilities (HCT,
+  tonal palettes, Tonal Spot / Expressive schemes) seeded from the Windows accent or one of six
+  swatches under **Settings → Appearance → Color**.
+- **Jam Room.** A third popup tab (and a 720 × 520 pop-out window) for playing an instrument or
+  singing through your PC: capture device and channel, input gain (±24 dB), noise gate, 10-band EQ,
+  room reverb, monitoring on any output with a latency readout, a backing app with level, mute and
+  automatic ducking while you play, a metronome (30-300 BPM, tap tempo, 2/4 3/4 4/4 6/8, accent,
+  count-in), a YIN chromatic tuner (A4 = 415-466 Hz) and WAV recording of input, backing or the mix
+  to `Music\FineTune Jams`. Works without the driver. Local only: online jamming is a possible
+  future phase.
+- **Scenes.** Save the current mix (app volumes, mutes, boosts, EQ, routing, device defaults and
+  volumes, loudness) as a named scene with an icon; recall it from the header chip, from
+  `finetune://scene?name=<name>`, or automatically when a chosen output device becomes the default.
+- **Spectrum analyser.** A 48-bar log-spaced live spectrum drawn behind the EQ band sliders while
+  the panel is open (post-EQ in Tier A, process loopback in Tier B).
+- **Per-app recorder.** Record any app's audio to a WAV file from the app row's menu; a header
+  chip shows the running recording and stops it.
+- **Sleep timer.** 15/30/45/60/90 minutes or custom, from the header overflow menu; the last
+  60 seconds fade everything FineTune manages to silence, shown by a wavy progress chip.
 
 ## Keyboard shortcuts
 

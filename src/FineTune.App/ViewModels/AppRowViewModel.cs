@@ -14,11 +14,15 @@ namespace FineTune.ViewModels;
 /// One app row (spec §6 Apps Section): active audio apps and pinned inactive apps in Normal Mode (inactive apps stay
 /// configurable for volume, boost, mute, routing and EQ before launch) and every app incl. ignored ones in the Edit
 /// Mode grid (pin / ignore toggles). All mutations go through <see cref="AudioEngineCoordinator"/>.
+/// Glyph properties are Material Symbols Rounded code points (<see cref="M3Glyphs"/>) since the M3 redesign.
 /// </summary>
 public sealed partial class AppRowViewModel : ObservableObject, INavigableRow
 {
     /// <summary>Status text of a pinned app that is not running.</summary>
     public const string NotRunningText = "Not running";
+
+    /// <summary>Volume restored when unmuting an app that sits at 0 % (upstream AppRowControls: gain 1.0).</summary>
+    public const double UnmuteFromZeroVolume = 1.0;
 
     private readonly AudioEngineCoordinator _coordinator;
     private readonly TrayPopupViewModel _owner;
@@ -31,6 +35,7 @@ public sealed partial class AppRowViewModel : ObservableObject, INavigableRow
     private bool _isEQExpanded;
     private bool _isEditMode;
     private bool _attached;
+    private DateTimeOffset _lastEQToggle = DateTimeOffset.MinValue;
 
     public AppRowViewModel(AudioApp app, AudioEngineCoordinator coordinator, TrayPopupViewModel owner)
     {
@@ -64,14 +69,22 @@ public sealed partial class AppRowViewModel : ObservableObject, INavigableRow
         get => _digitBuffer;
         set
         {
-            if (SetProperty(ref _digitBuffer, value)) OnPropertyChanged(nameof(PercentText));
+            if (!SetProperty(ref _digitBuffer, value)) return;
+            OnPropertyChanged(nameof(PercentText));
+            OnPropertyChanged(nameof(HasDigitBuffer));
         }
     }
+
+    /// <summary>The popup-owned keyboard digit buffer targets this row (EditablePercentage editing style).</summary>
+    public bool HasDigitBuffer => _digitBuffer is not null;
 
     /// <summary>←/→ and mouse wheel: one step (Shift = 2×) on the perceptual slider (VolumeMapping).</summary>
     public void StepVolume(int direction, bool largeStep) => _coordinator.StepAppVolume(App.AppId, direction, largeStep);
 
-    /// <summary>Digit entry / EditablePercentage commit (0..100). Raising the volume of a muted app unmutes it.</summary>
+    /// <summary>
+    /// Digit entry / EditablePercentage commit (0..100). Raising the volume of a muted app unmutes it (an intentional
+    /// Windows deviation: upstream's percentage field does not unmute).
+    /// </summary>
     public void SetVolumePercent(int percent)
     {
         double v = VolumeMapping.FromPercent(Math.Clamp(percent, 0, 100));
@@ -79,6 +92,7 @@ public sealed partial class AppRowViewModel : ObservableObject, INavigableRow
         if (App.IsMuted && v > VolumeMapping.MuteThreshold) _coordinator.SetAppMuted(App.AppId, false);
     }
 
+    /// <summary>Keyboard M: plain mute toggle (upstream engine <c>toggleMute</c>).</summary>
     void INavigableRow.ToggleMute() => _coordinator.ToggleAppMute(App.AppId);
 
     // ------------------------------------------------------------------ display
@@ -100,8 +114,17 @@ public sealed partial class AppRowViewModel : ObservableObject, INavigableRow
 
     public bool IsIgnored => App.IsIgnored;
 
-    /// <summary>Inactive (pinned, not running) and ignored apps are dimmed.</summary>
+    /// <summary>
+    /// Normal Mode header opacity: pinned inactive apps at 0.6 (upstream dims the whole header, not the EQ panel);
+    /// ignored apps are dimmed too.
+    /// </summary>
     public double RowOpacity => App.IsInactive || App.IsIgnored ? DesignTokens.InactiveOpacity : 1.0;
+
+    /// <summary>Edit grid icon opacity: 0.4 for ignored apps only (upstream <c>AppEditRow</c>).</summary>
+    public double EditIconOpacity => App.IsIgnored ? DesignTokens.IgnoredIconOpacity : 1.0;
+
+    /// <summary>Edit grid: ignored app names use the secondary (onSurfaceVariant) colour.</summary>
+    public bool IsNameDimmed => App.IsIgnored;
 
     /// <summary>Slider value 0..1 (local while dragging so model round-trips never fight the pointer).</summary>
     public double Volume
@@ -124,6 +147,12 @@ public sealed partial class AppRowViewModel : ObservableObject, INavigableRow
     public string PercentText => _digitBuffer is not null ? _digitBuffer + "%" : VolumePercent + "%";
 
     public bool IsMuted => App.IsMuted;
+
+    /// <summary>
+    /// Upstream <c>showMutedIcon</c>: muted <b>or</b> at 0 %. Drives the mute glyph, the VU muted colour, the slider
+    /// dim (50 %) and the percentage colour.
+    /// </summary>
+    public bool IsSilent => App.IsMuted || VolumePercent == 0;
 
     /// <summary>Boost level (BoostChevrons). Setting it applies through the coordinator.</summary>
     public BoostLevel Boost
@@ -170,24 +199,40 @@ public sealed partial class AppRowViewModel : ObservableObject, INavigableRow
         }
     }
 
-    public string EQToggleGlyph => _isEQExpanded ? Glyphs.Close : Glyphs.Equalizer;
+    public string EQToggleGlyph => _isEQExpanded ? M3Glyphs.Close : M3Glyphs.Tune;
 
-    public string EQToolTip => _isEQExpanded ? "Close equalizer" : "Equalizer";
+    /// <summary>Upstream tooltip and accessibility label: "Equalizer" / "Close Equalizer".</summary>
+    public string EQToolTip => _isEQExpanded ? "Close Equalizer" : "Equalizer";
 
     public EQPanelViewModel EQ => _eq ??= new EQPanelViewModel(App, _coordinator, _owner);
 
     public DevicePickerViewModel DevicePicker => _devicePicker ??= new DevicePickerViewModel(App, _coordinator, _owner);
 
-    public string PinGlyph => App.IsPinned ? Glyphs.PinFill : Glyphs.Pin;
+    /// <summary>Pin glyph (render with <c>Fill = IsPinned</c> for <c>pin.fill</c>).</summary>
+    public string PinGlyph => M3Glyphs.PushPin;
 
-    public string PinToolTip => App.IsPinned ? "Unpin app" : "Pin app (keep it listed when not running)";
+    /// <summary>Upstream tooltips "Pin app" / "Unpin app".</summary>
+    public string PinToolTip => App.IsPinned ? "Unpin app" : "Pin app";
 
-    public string IgnoreGlyph => App.IsIgnored ? Glyphs.EyeSlash : Glyphs.Eye;
+    /// <summary>Longer Narrator help text for the pin toggle.</summary>
+    public string PinHelpText => App.IsPinned ? "Stop keeping this app listed when it is not running" : "Keep this app listed when it is not running";
 
-    public string IgnoreToolTip => App.IsIgnored ? "Stop ignoring app" : "Ignore app (FineTune leaves it alone)";
+    /// <summary>Upstream: the pin button is hidden for ignored apps.</summary>
+    public bool ShowPinButton => !App.IsIgnored;
+
+    public string IgnoreGlyph => App.IsIgnored ? M3Glyphs.VisibilityOff : M3Glyphs.Visibility;
+
+    /// <summary>Upstream tooltips "Ignore app" / "Stop ignoring".</summary>
+    public string IgnoreToolTip => App.IsIgnored ? "Stop ignoring" : "Ignore app";
+
+    /// <summary>Longer Narrator help text for the ignore toggle.</summary>
+    public string IgnoreHelpText => App.IsIgnored ? "FineTune manages this app again" : "FineTune leaves this app alone";
 
     /// <summary>The app icon brings the app's window to the foreground (running apps only).</summary>
     public bool CanBringToFront => App.IsActive && (App.PrimaryProcessId != 0 || App.ProcessIds.Count > 0);
+
+    /// <summary>App icon tooltip and Narrator name (upstream "Open <i>App</i>").</summary>
+    public string OpenAppText => "Open " + App.DisplayName;
 
     public bool IsEditMode
     {
@@ -204,11 +249,26 @@ public sealed partial class AppRowViewModel : ObservableObject, INavigableRow
 
     // ------------------------------------------------------------------ commands
 
+    /// <summary>
+    /// Mute button (upstream <c>AppRowControls</c>): while showing muted (<see cref="IsSilent"/>), an app at 0 % first
+    /// goes back to 100 %, then the mute is cleared if set; otherwise the app is muted. The volume is set through the
+    /// coordinator directly, so the slider's "raise unmutes" path cannot toggle the mute a second time. Also used by
+    /// <c>InactiveAppRow</c> (settings of a pinned app that is not running).
+    /// </summary>
     [RelayCommand]
     private void ToggleMute()
     {
         _owner.Nav.Focus(this);
-        _coordinator.ToggleAppMute(App.AppId);
+        if (IsSilent)
+        {
+            if (VolumePercent == 0) _coordinator.SetAppVolume(App.AppId, UnmuteFromZeroVolume);
+            if (App.IsMuted) _coordinator.SetAppMuted(App.AppId, false);
+        }
+        else
+        {
+            _coordinator.SetAppMuted(App.AppId, true);
+        }
+        RaiseVolumeChanged();
     }
 
     /// <summary>BoostChevrons: 1x → 2x → 3x → 4x → 1x.</summary>
@@ -220,9 +280,13 @@ public sealed partial class AppRowViewModel : ObservableObject, INavigableRow
         OnPropertyChanged(nameof(BoostLabel));
     }
 
+    /// <summary>EQ button. Ignored within <see cref="DesignTokens.EQToggleDebounce"/> (0.4 s) of the previous toggle.</summary>
     [RelayCommand]
     private void ToggleEQ()
     {
+        DateTimeOffset now = _owner.Clock.UtcNow;
+        if (now - _lastEQToggle < DesignTokens.EQToggleDebounce && now >= _lastEQToggle) return;
+        _lastEQToggle = now;
         _owner.Nav.Focus(this);
         IsEQExpanded = !IsEQExpanded;
     }
@@ -253,8 +317,12 @@ public sealed partial class AppRowViewModel : ObservableObject, INavigableRow
         RaiseVolumeChanged();
     }
 
-    /// <summary>Called at 30 fps while the popup is visible.</summary>
-    public void UpdateMeter(TimeSpan now) => Meter.Update(App.IsMuted || App.IsInactive ? 0.0 : App.PeakLevel, now);
+    /// <summary>
+    /// Called at 30 fps while the popup is visible. The engine peak is measured before the mute gain (Tier A tap), so
+    /// it is fed even while muted and the meter shows it in the muted colour (bound to <see cref="IsSilent"/>);
+    /// pinned apps that are not running always read 0.
+    /// </summary>
+    public void UpdateMeter(TimeSpan now) => Meter.Update(App.IsInactive ? 0.0 : App.PeakLevel, now);
 
     /// <summary>Engine tier changed (Boost / EQ / Multi availability).</summary>
     internal void NotifyTierChanged()
@@ -281,6 +349,7 @@ public sealed partial class AppRowViewModel : ObservableObject, INavigableRow
         OnPropertyChanged(nameof(Volume));
         OnPropertyChanged(nameof(VolumePercent));
         OnPropertyChanged(nameof(PercentText));
+        OnPropertyChanged(nameof(IsSilent));
     }
 
     private void OnAppPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -289,6 +358,7 @@ public sealed partial class AppRowViewModel : ObservableObject, INavigableRow
         {
             case nameof(AudioApp.DisplayName):
                 OnPropertyChanged(nameof(DisplayName));
+                OnPropertyChanged(nameof(OpenAppText));
                 break;
             case nameof(AudioApp.IsActive):
             case nameof(AudioApp.IsInactive):
@@ -307,12 +377,17 @@ public sealed partial class AppRowViewModel : ObservableObject, INavigableRow
                 OnPropertyChanged(nameof(IsPinned));
                 OnPropertyChanged(nameof(PinGlyph));
                 OnPropertyChanged(nameof(PinToolTip));
+                OnPropertyChanged(nameof(PinHelpText));
                 break;
             case nameof(AudioApp.IsIgnored):
                 OnPropertyChanged(nameof(IsIgnored));
                 OnPropertyChanged(nameof(IgnoreGlyph));
                 OnPropertyChanged(nameof(IgnoreToolTip));
+                OnPropertyChanged(nameof(IgnoreHelpText));
+                OnPropertyChanged(nameof(ShowPinButton));
                 OnPropertyChanged(nameof(RowOpacity));
+                OnPropertyChanged(nameof(EditIconOpacity));
+                OnPropertyChanged(nameof(IsNameDimmed));
                 break;
             case nameof(AudioApp.Volume):
             case nameof(AudioApp.VolumePercent):
@@ -320,6 +395,7 @@ public sealed partial class AppRowViewModel : ObservableObject, INavigableRow
                 break;
             case nameof(AudioApp.IsMuted):
                 OnPropertyChanged(nameof(IsMuted));
+                OnPropertyChanged(nameof(IsSilent));
                 break;
             case nameof(AudioApp.Boost):
             case nameof(AudioApp.BoostLabel):

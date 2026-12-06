@@ -3,7 +3,6 @@
 
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
-using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -176,9 +175,8 @@ public sealed partial class EQPanelViewModel : ObservableObject
     public const string CustomPresetName = "Custom";
     public const string UserPresetsHeader = "User Presets";
 
-    private readonly AudioApp _app;
+    private readonly IEQPanelBackend _backend;
     private readonly AudioEngineCoordinator _coordinator;
-    private readonly TrayPopupViewModel _owner;
     private readonly List<EQBandViewModel> _bands = new();
     private readonly List<EQPresetGroup> _groups = new();
     private readonly List<EQPresetItem> _builtInItems = new();
@@ -190,10 +188,15 @@ public sealed partial class EQPanelViewModel : ObservableObject
     private bool _attached;
 
     public EQPanelViewModel(AudioApp app, AudioEngineCoordinator coordinator, TrayPopupViewModel owner)
+        : this(new AppEQPanelBackend(app, coordinator, owner))
     {
-        _app = app ?? throw new ArgumentNullException(nameof(app));
-        _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
-        _owner = owner ?? throw new ArgumentNullException(nameof(owner));
+    }
+
+    /// <summary>EQ panel over any curve store (app EQ, Jam Room input EQ …).</summary>
+    public EQPanelViewModel(IEQPanelBackend backend)
+    {
+        _backend = backend ?? throw new ArgumentNullException(nameof(backend));
+        _coordinator = backend.Coordinator ?? throw new ArgumentException("The backend has no coordinator.", nameof(backend));
 
         for (int i = 0; i < EQSettings.BandCount; i++) _bands.Add(new EQBandViewModel(this, i));
 
@@ -211,14 +214,17 @@ public sealed partial class EQPanelViewModel : ObservableObject
         UserPresets = new ObservableCollection<EQPresetItem>();
         _groups.Add(new EQPresetGroup(UserPresetsHeader, true, UserPresets));
 
-        _app.PropertyChanged += OnAppPropertyChanged;
+        _backend.Changed += OnBackendChanged;
         _coordinator.UserEQPresets.CollectionChanged += OnUserPresetsChanged;
         _attached = true;
         SyncUserPresets();
         Refresh();
     }
 
-    public AudioApp App => _app;
+    /// <summary>The app whose EQ this panel edits (null for non-app backends such as the Jam Room).</summary>
+    public AudioApp? App => (_backend as AppEQPanelBackend)?.App;
+
+    public IEQPanelBackend Backend => _backend;
 
     public IReadOnlyList<EQBandViewModel> Bands => _bands;
 
@@ -235,7 +241,7 @@ public sealed partial class EQPanelViewModel : ObservableObject
         set
         {
             if (!SetProperty(ref _isEnabled, value)) return;
-            if (!_syncing) _coordinator.SetAppEQEnabled(_app.AppId, value);
+            if (!_syncing) _backend.SetEnabled(value);
         }
     }
 
@@ -293,14 +299,14 @@ public sealed partial class EQPanelViewModel : ObservableObject
 
     // ------------------------------------------------------------------ Tier B
 
-    public bool ShowTierBCallout => !_owner.IsFullDspAvailable;
+    public bool ShowTierBCallout => !_backend.IsFullDspAvailable;
 
     public string TierBCalloutText => DesignTokens.TierBCalloutText;
 
     public string TierBCalloutDetail => DesignTokens.TierBCalloutDetail;
 
     [RelayCommand]
-    private void InstallFullDsp() => _owner.RequestInstallFullDsp();
+    private void InstallFullDsp() => _backend.RequestInstallFullDsp();
 
     // ------------------------------------------------------------------ commands
 
@@ -316,7 +322,7 @@ public sealed partial class EQPanelViewModel : ObservableObject
     [RelayCommand]
     private void ResetBands()
     {
-        _coordinator.ApplyEQPreset(_app.AppId, EQPreset.Flat);
+        _backend.Apply(EQPreset.Flat.ToSettings(enabled: true));
         Refresh();
     }
 
@@ -364,8 +370,9 @@ public sealed partial class EQPanelViewModel : ObservableObject
     public void ApplyPreset(EQPresetItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (item.Kind == EQPresetItemKind.BuiltIn) _coordinator.ApplyEQPreset(_app.AppId, item.Preset!.Value);
-        else _coordinator.ApplyUserEQPreset(_app.AppId, item.UserPreset!);
+        _backend.Apply(item.Kind == EQPresetItemKind.BuiltIn
+            ? item.Preset!.Value.ToSettings(enabled: true)
+            : item.UserPreset!.ToSettings(enabled: true));
         Refresh();
     }
 
@@ -408,10 +415,10 @@ public sealed partial class EQPanelViewModel : ObservableObject
         PresetNameDraft = string.Empty;
     }
 
-    /// <summary>Re-reads the app's EQ settings.</summary>
+    /// <summary>Re-reads the backend's EQ settings.</summary>
     public void Refresh()
     {
-        var eq = _app.EQ ?? EQSettings.Flat;
+        var eq = _backend.Current ?? EQSettings.Flat;
         _syncing = true;
         try
         {
@@ -428,14 +435,14 @@ public sealed partial class EQPanelViewModel : ObservableObject
     internal void OnBandEdited(int band, float gainDb)
     {
         if (_syncing) return;
-        _coordinator.SetAppEQBand(_app.AppId, band, gainDb);
+        _backend.SetBand(band, gainDb);
         if (!_isEnabled)
         {
             // Dragging a band of a disabled EQ turns it on (otherwise the change would be inaudible).
             _syncing = true;
             try { IsEnabled = true; }
             finally { _syncing = false; }
-            _coordinator.SetAppEQEnabled(_app.AppId, true);
+            _backend.SetEnabled(true);
         }
         UpdateSelection();
     }
@@ -446,7 +453,8 @@ public sealed partial class EQPanelViewModel : ObservableObject
     {
         if (!_attached) return;
         _attached = false;
-        _app.PropertyChanged -= OnAppPropertyChanged;
+        _backend.Changed -= OnBackendChanged;
+        _backend.Detach();
         _coordinator.UserEQPresets.CollectionChanged -= OnUserPresetsChanged;
     }
 
@@ -522,8 +530,5 @@ public sealed partial class EQPanelViewModel : ObservableObject
         UpdateSelection();
     }
 
-    private void OnAppPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(AudioApp.EQ)) Refresh();
-    }
+    private void OnBackendChanged(object? sender, EventArgs e) => Refresh();
 }

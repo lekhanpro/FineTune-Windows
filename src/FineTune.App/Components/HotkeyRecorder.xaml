@@ -1,23 +1,86 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
+<!-- Material 3 shortcut recorder: a pill "field" (surfaceContainerHighest, outline on recording) with key caps and a
+     standard icon button to clear. Keyboard: Tab / Enter / Space start recording, Esc cancels, Backspace / Delete clear. -->
 <UserControl
     x:Class="FineTune.Components.HotkeyRecorder"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:m3="using:FineTune.Material"
     mc:Ignorable="d"
     IsTabStop="False">
 
     <UserControl.Resources>
         <Style x:Key="KeyCapBorderStyle" TargetType="Border">
-            <Setter Property="MinWidth" Value="24" />
-            <Setter Property="Padding" Value="6,1,6,2" />
-            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="MinWidth" Value="26" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="8,0,8,0" />
+            <Setter Property="CornerRadius" Value="{StaticResource M3ShapeSmall}" />
+            <Setter Property="Background" Value="{ThemeResource M3SecondaryContainer}" />
+        </Style>
+
+        <!-- M3 "field" button: pill, state layer on hover / press, 38 % when disabled, M3 focus ring colours. -->
+        <Style x:Key="RecorderFieldButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{ThemeResource M3SurfaceContainerHighest}" />
+            <Setter Property="Foreground" Value="{ThemeResource M3OnSurface}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource M3OutlineVariant}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Background" Value="{ThemeResource ControlFillColorSecondaryBrush}" />
-            <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}" />
+            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="Padding" Value="14,0,14,0" />
+            <Setter Property="MinHeight" Value="40" />
+            <Setter Property="FontFamily" Value="{StaticResource M3FontFamily}" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource M3Secondary}" />
+            <Setter Property="FocusVisualPrimaryThickness" Value="3" />
+            <Setter Property="FocusVisualSecondaryThickness" Value="0" />
+            <Setter Property="FocusVisualMargin" Value="-3" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="Root"
+                              Background="{TemplateBinding Background}"
+                              BorderBrush="{TemplateBinding BorderBrush}"
+                              BorderThickness="{TemplateBinding BorderThickness}"
+                              CornerRadius="{TemplateBinding CornerRadius}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="StateLayer.Opacity" Value="0.08" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="StateLayer.Opacity" Value="0.10" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Disabled">
+                                        <VisualState.Setters>
+                                            <Setter Target="Root.Opacity" Value="0.38" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <Border x:Name="StateLayer"
+                                    Background="{ThemeResource M3OnSurface}"
+                                    CornerRadius="{TemplateBinding CornerRadius}"
+                                    IsHitTestVisible="False"
+                                    Opacity="0" />
+                            <ContentPresenter x:Name="ContentPresenter"
+                                              Padding="{TemplateBinding Padding}"
+                                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalContentAlignment="Center"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              Foreground="{TemplateBinding Foreground}" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </UserControl.Resources>
 
@@ -27,9 +90,11 @@
                 <VisualState x:Name="Idle" />
                 <VisualState x:Name="Recording">
                     <VisualState.Setters>
-                        <Setter Target="RecordButton.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                        <Setter Target="RecordButton.BorderBrush" Value="{ThemeResource M3Primary}" />
                         <Setter Target="RecordButton.BorderThickness" Value="2" />
-                        <Setter Target="PlaceholderLabel.Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        <Setter Target="RecordButton.Background" Value="{ThemeResource M3SurfaceContainerHigh}" />
+                        <Setter Target="PlaceholderLabel.Foreground" Value="{ThemeResource M3Primary}" />
+                        <Setter Target="RecordingDot.Visibility" Value="Visible" />
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>
@@ -54,45 +119,57 @@
 
         <Button
             x:Name="RecordButton"
-            MinWidth="188"
-            MinHeight="32"
-            Padding="8,3"
+            MinWidth="196"
             HorizontalAlignment="Stretch"
             HorizontalContentAlignment="Left"
+            Style="{StaticResource RecorderFieldButtonStyle}"
             Click="OnRecordClick"
             LostFocus="OnRecordButtonLostFocus"
             AutomationProperties.Name="Record shortcut">
-            <Grid>
-                <StackPanel x:Name="KeyCapsPanel" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" />
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Ellipse
+                    x:Name="RecordingDot"
+                    Width="8"
+                    Height="8"
+                    VerticalAlignment="Center"
+                    Fill="{ThemeResource M3Error}"
+                    Visibility="Collapsed" />
+                <StackPanel x:Name="KeyCapsPanel" Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" />
                 <TextBlock
                     x:Name="PlaceholderLabel"
+                    Grid.Column="1"
                     VerticalAlignment="Center"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Style="{StaticResource BodyTextBlockStyle}"
-                    Text="Record Shortcut" />
+                    Foreground="{ThemeResource M3OnSurfaceVariant}"
+                    Style="{StaticResource M3BodyMedium}"
+                    Text="Record Shortcut"
+                    TextTrimming="CharacterEllipsis" />
             </Grid>
         </Button>
 
-        <Button
+        <m3:M3IconButton
             x:Name="ClearButton"
             Grid.Column="1"
-            Width="32"
-            Height="32"
-            Padding="0"
             VerticalAlignment="Center"
-            Click="OnClearClick"
-            ToolTipService.ToolTip="Clear shortcut"
-            AutomationProperties.Name="Clear shortcut">
-            <FontIcon FontSize="12" Glyph="&#xE711;" />
-        </Button>
+            ButtonSize="40"
+            IconSize="20"
+            Glyph="&#xE5CD;"
+            Label="Clear shortcut"
+            Variant="Standard"
+            Click="OnClearClick" />
 
         <TextBlock
             x:Name="HintLabel"
             Grid.Row="1"
             Grid.ColumnSpan="2"
-            Margin="2,4,0,0"
-            Foreground="{ThemeResource SystemFillColorCautionBrush}"
-            Style="{StaticResource CaptionTextBlockStyle}"
+            MaxWidth="226"
+            Margin="14,4,0,0"
+            HorizontalAlignment="Left"
+            Foreground="{ThemeResource M3Error}"
+            Style="{StaticResource M3BodySmall}"
             TextWrapping="Wrap"
             Visibility="Collapsed" />
     </Grid>

@@ -22,6 +22,9 @@
 #include "../../src/FineTune.Engine/loudness/LoudnessCompensator.h"
 #include "../../src/FineTune.Engine/loudness/LoudnessDetector.h"
 #include "../../src/FineTune.Engine/loudness/LoudnessEqualizer.h"
+#include "../../src/FineTune.Engine/jam/JamDspChain.h"
+#include "../../src/FineTune.Engine/jam/RtPointerSlot.h"
+#include "../../src/FineTune.Engine/jam/SpectrumAnalyzer.h"
 #include "../../src/FineTune.Engine/tap/AppDspChain.h"
 #include "../../src/FineTune.Engine/tap/CrossfadeState.h"
 #include "../../src/FineTune.Engine/tap/DriftCompensator.h"
@@ -421,6 +424,89 @@ TEST(Adv_ProcessPathsDoNotAllocate) {
     const long c0 = g_allocations.load();
     chain.setEQ(g, true);
     CHECK(g_allocations.load() > c0);
+    DeferredDeleter::shared().collect();
+}
+
+// Jam Room / recorder / spectrum RT paths (ABI 2): JamDspChain::process with every stage,
+// count-in and tuner feed active, SpectrumAnalyzer::push, RtPointerSlot::use, frame-wise
+// SPSC ring writes and the AppDspChain post-gain ramp must not touch the heap.
+TEST(Adv_JamProcessPathsDoNotAllocate) {
+    FT_JamConfig c;
+    std::memset(&c, 0, sizeof(c));
+    c.inputChannelMode = FT_JAM_INPUT_STEREO;
+    c.inputGainDb = 6.0f;
+    c.gateEnabled = 1;
+    c.gateThresholdDb = -50.0f;
+    c.eq.enabled = 1;
+    for (int b = 0; b < FT_EQ_BANDS; ++b) c.eq.bandGainsDb[b] = (b % 2 == 0) ? 4.0f : -3.0f;
+    c.reverbEnabled = 1;
+    c.reverbMix = 0.4f;
+    c.reverbRoomSize = 0.7f;
+    c.reverbDamping = 0.3f;
+    c.monitorEnabled = 1;
+    c.monitorLevel = 0.8f;
+    c.duckEnabled = 1;
+    c.duckDepthDb = 12.0f;
+    c.metronomeEnabled = 1;
+    c.metronomeBpm = 180.0f;
+    c.beatsPerBar = 6;
+    c.beatUnit = 8;
+    c.accentFirstBeat = 1;
+    c.metronomeLevel = 0.6f;
+    c.tunerEnabled = 1;
+    c.tunerA4Hz = 440.0f;
+
+    ft::jam::JamDspChain jam;
+    jam.prepare(48000.0, 2, 480);
+    jam.applyConfig(c);  // control thread (the EQ coefficient swap allocates here, not below)
+    jam.metronome().requestCountIn(1);
+
+    ft::jam::SpectrumAnalyzer spectrum;
+    spectrum.prepare(48000.0);
+    spectrum.setEnabled(true);
+
+    ft::tap::SpscRingBuffer sinkRing;
+    sinkRing.prepare(1 << 16);
+    ft::tap::SpscRingBuffer target;
+    target.prepare(1 << 16);
+    ft::jam::RtPointerSlot<ft::tap::SpscRingBuffer> slot;
+    slot.publish(&target);
+
+    AppDspChain app;
+    app.prepare(48000.0, 2, 2, 512);
+    app.setAppVolume(0.9f, 1.0f);
+
+    const int frames = 1000;  // > maxFramesPerChunk: exercises chunking in both chains
+    std::vector<float> in(2 * frames), monitor(2 * frames), dry(2 * frames), out(2 * frames), drainBuf(1 << 16);
+    ft_test_util::Noise n(11);
+    for (size_t i = 0; i < in.size(); ++i) in[i] = n.next(0.5f);
+    in[37] = qnan();  // NaN-guard path
+
+    const long before = g_allocations.load();
+    for (int k = 0; k < 40; ++k) {
+        jam.process(&in[0], frames, &monitor[0], &dry[0]);
+        (void)jam.countInEndFrame();
+        (void)jam.metronome().countingIn();
+        spectrum.push(&monitor[0], frames, 2);
+        sinkRing.writeFrames(&dry[0], static_cast<size_t>(frames), 2);
+        slot.use([&](ft::tap::SpscRingBuffer& r) { r.writeFrames(&monitor[0], static_cast<size_t>(frames), 2); });
+        app.setPostGain((k % 2 == 0) ? 0.25f : 1.0f);  // RT-side store, as AppTap::onPacket does
+        app.process(&in[0], &out[0], frames);
+        // Consumers keep the rings from filling up (other threads in the engine).
+        sinkRing.read(&drainBuf[0], drainBuf.size());
+        target.read(&drainBuf[0], drainBuf.size());
+        jam.tunerRing().read(&drainBuf[0], drainBuf.size());
+        (void)jam.inputPeak();
+        (void)jam.outputPeak();
+        (void)jam.ducker().gain();
+    }
+    const long after = g_allocations.load();
+    CHECK_EQ(after - before, 0L);
+    bool finite = true;
+    for (size_t i = 0; i < monitor.size(); ++i) finite = finite && std::isfinite(monitor[i]);
+    for (size_t i = 0; i < out.size(); ++i) finite = finite && std::isfinite(out[i]);
+    CHECK(finite);
+    slot.clear();
     DeferredDeleter::shared().collect();
 }
 

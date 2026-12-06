@@ -18,7 +18,7 @@ public class SettingsManagerTests
         Assert.Equal(SettingsLoadOutcome.CreatedDefaults, m.LoadOutcome);
         Assert.True(File.Exists(m.SettingsPath));
         var root = JsonNode.Parse(File.ReadAllText(m.SettingsPath))!.AsObject();
-        Assert.Equal(12, (int)root["version"]!);
+        Assert.Equal(SettingsData.CurrentVersion, (int)root["version"]!);
         Assert.True((bool)root["appSettings"]!["lockInputDevice"]!);
         Assert.Equal("comfortable", (string)root["appSettings"]!["popupSize"]!);
         Assert.Equal("tahoe", (string)root["appSettings"]!["hudStyle"]!);
@@ -198,7 +198,7 @@ public class SettingsManagerTests
         m.Load();
         Assert.Equal(SettingsLoadOutcome.RecoveredWithDefaults, m.LoadOutcome);
         Assert.Empty(m.Data.AppVolumes);
-        Assert.Equal(12, (int)JsonNode.Parse(File.ReadAllText(path))!["version"]!);
+        Assert.Equal(SettingsData.CurrentVersion, (int)JsonNode.Parse(File.ReadAllText(path))!["version"]!);
         m.Dispose();
     }
 
@@ -252,7 +252,7 @@ public class SettingsManagerTests
 public class SettingsMigrationTests
 {
     [Fact]
-    public void V10_MigratesToV12()
+    public void V10_MigratesToCurrent()
     {
         const string v10 = """
         {
@@ -266,7 +266,7 @@ public class SettingsMigrationTests
         """;
         var d = SettingsManager.Deserialize(v10, out int from);
         Assert.Equal(10, from);
-        Assert.Equal(12, d.Version);
+        Assert.Equal(SettingsData.CurrentVersion, d.Version);
         Assert.Equal(1.0, d.AppVolumes["spotify.exe"]);
         Assert.Equal(BoostLevel.X2, d.AppBoosts["spotify.exe"]);
         Assert.Equal(0.5, d.AppVolumes["chrome.exe"]);
@@ -280,7 +280,7 @@ public class SettingsMigrationTests
     }
 
     [Fact]
-    public void V11_MigratesToV12()
+    public void V11_MigratesToCurrent()
     {
         const string v11 = """
         {
@@ -324,7 +324,7 @@ public class SettingsMigrationTests
         Assert.Equal(10, m.LoadedFromVersion);
         Assert.Equal(BoostLevel.X3, m.Data.AppBoosts["a.exe"]);
         var root = JsonNode.Parse(File.ReadAllText(path))!;
-        Assert.Equal(12, (int)root["version"]!);
+        Assert.Equal(SettingsData.CurrentVersion, (int)root["version"]!);
         m.Dispose();
     }
 }

@@ -11,6 +11,8 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
                 <!-- FineTune design tokens / brushes (Light + Dark ThemeDictionaries), owned by the UI-Popup area. -->
                 <ResourceDictionary Source="ms-appx:///DesignSystem/ThemeResources.xaml" />
+                <!-- Material 3 Expressive tokens, M3* colour roles and styles (docs/MATERIAL_API.md). -->
+                <ResourceDictionary Source="ms-appx:///Material/MaterialResources.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

@@ -57,7 +57,8 @@ file(GLOB FT_ENGINE_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/dsp/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/loudness/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/ddc/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/keys/*.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/keys/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/jam/*.cpp")
 file(GLOB FT_ENGINE_HEADERS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/include/*.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h"
@@ -66,7 +67,8 @@ file(GLOB FT_ENGINE_HEADERS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/dsp/*.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/loudness/*.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/ddc/*.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/keys/*.h")
+    "${CMAKE_CURRENT_SOURCE_DIR}/keys/*.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/jam/*.h")
 set(FT_ENGINE_RC "${CMAKE_CURRENT_SOURCE_DIR}/src/FineTuneEngine.rc")
 
 add_library(FineTune.Engine SHARED ${FT_ENGINE_SOURCES} ${FT_ENGINE_HEADERS} "${FT_ENGINE_RC}")
@@ -111,6 +113,6 @@ else()
 endif()
 
 target_link_libraries(FineTune.Engine PRIVATE
-    ole32 oleaut32 uuid mmdevapi avrt dxva2 user32 propsys runtimeobject wtsapi32 setupapi winmm version)
+    ole32 oleaut32 uuid mmdevapi avrt dxva2 user32 propsys runtimeobject wtsapi32 setupapi winmm version shell32)
 
 install(TARGETS FineTune.Engine RUNTIME DESTINATION bin LIBRARY DESTINATION bin ARCHIVE DESTINATION lib)

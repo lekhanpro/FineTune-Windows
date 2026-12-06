@@ -192,8 +192,14 @@ internal static partial class HudWindowChrome
         });
     }
 
-    /// <summary>Duration of the HUD fade-out after the auto-hide delay.</summary>
-    public static readonly TimeSpan FadeOutDuration = TimeSpan.FromMilliseconds(180);
+    /// <summary>Duration of the HUD fade-out after the auto-hide delay (upstream 0.11 s).</summary>
+    public static readonly TimeSpan FadeOutDuration = TimeSpan.FromMilliseconds(110);
+
+    /// <summary>Duration of the HUD fade-in (upstream 0.12 s).</summary>
+    public static readonly TimeSpan FadeInDuration = TimeSpan.FromMilliseconds(120);
+
+    /// <summary>Windows "Animation effects": when off, HUDs appear and disappear without fades.</summary>
+    public static bool AnimationsEnabled => FineTune.Material.ThemeService.Current.AnimationsEnabled;
 
     /// <summary>Opacity animation of <paramref name="target"/> to <paramref name="to"/> (independent animation).</summary>
     public static Storyboard CreateFade(UIElement target, double to, TimeSpan duration)
@@ -202,7 +208,7 @@ internal static partial class HudWindowChrome
         {
             To = to,
             Duration = new Duration(duration),
-            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn },
+            EasingFunction = new QuadraticEase { EasingMode = to > 0 ? EasingMode.EaseOut : EasingMode.EaseIn },
         };
         Storyboard.SetTarget(animation, target);
         Storyboard.SetTargetProperty(animation, nameof(UIElement.Opacity));

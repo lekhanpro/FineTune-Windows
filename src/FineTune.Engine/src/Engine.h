@@ -47,6 +47,11 @@ namespace tap {
 class CrashGuard;
 class TapManager;
 }  // namespace tap
+namespace jam {
+class JamSession;
+class RecordingManager;
+class SpectrumService;
+}  // namespace jam
 
 class Engine {
 public:
@@ -94,6 +99,17 @@ public:
     // Driver
     int32_t isVirtualSinkInstalled();
 
+    // ABI 2: Jam Room, recorder, spectrum, sleep fade
+    FT_RESULT jamConfigure(const FT_JamConfig* config);
+    FT_RESULT jamStart();
+    FT_RESULT jamStop();
+    FT_RESULT jamGetStatus(FT_JamStatus* status);
+    FT_RESULT startRecording(const FT_RecordingRequest* request, int32_t* recordingId);
+    FT_RESULT stopRecording(int32_t recordingId);
+    FT_RESULT getRecordingStatus(int32_t recordingId, FT_RecordingStatus* status);
+    FT_RESULT getAppSpectrum(const wchar_t* appId, float* bins, int32_t binCount);
+    FT_RESULT setSleepFade(float gain01);
+
 private:
     enum class State : int { Stopped = 0, Running = 1, Stopping = 2 };
 
@@ -129,6 +145,10 @@ private:
     void ensurePeakPolling();
     void pollPeaks();
     bool lookupDevice(const std::wstring& uid, DeviceRecord& out);
+    void syncJamLinks();
+    void ensureGainFollow();
+    bool gainFollowNeeded() const;
+    uint32_t renderRateFor(const std::wstring& appId);
 
     // ---- callbacks (any thread -> dispatcher) ----
     void emitDevice(int32_t evt, const DeviceRecord& rec);
@@ -152,6 +172,10 @@ private:
     std::unique_ptr<tap::CrashGuard> crashGuard_;
     std::unique_ptr<tap::TapManager> taps_;
     wasapi::NotificationClient* notifications_ = nullptr;  // COM ref held while registered
+    std::unique_ptr<jam::JamSession> jam_;
+    std::unique_ptr<jam::RecordingManager> recordings_;
+    std::unique_ptr<jam::SpectrumService> spectrum_;
+    bool gainFollow_ = false;  // worker: 50 ms multiplier follower scheduled
 
     std::mutex keysMutex_;
     std::unique_ptr<keys::MediaKeyHook> mediaKeys_;

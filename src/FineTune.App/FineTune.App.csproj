@@ -75,4 +75,9 @@
     <Content Include="Assets\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- Material 3 fonts + licences (assets/fonts → Assets/Fonts; see docs/MATERIAL_API.md, THIRD_PARTY_NOTICES.md). -->
+  <ItemGroup>
+    <Content Include="../../assets/fonts/*.ttf;../../assets/fonts/*.otf;../../assets/fonts/*.txt" Link="Assets/Fonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

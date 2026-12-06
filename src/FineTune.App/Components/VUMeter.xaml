@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
+<!--
+  Material 3 VU meter: 8 fully rounded pills stacked bottom (index 0) to top (index 7), coloured with the
+  seed-harmonized semantic colours (M3VuGreen / M3VuYellow / M3VuOrange / M3VuRed, unlit M3VuUnlit).
+  Pills are built in code-behind. Decorative for UI Automation (the row exposes the level through its slider).
+-->
 <UserControl
     x:Class="FineTune.Components.VUMeter"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Width="10"
-    Height="24"
     IsTabStop="False"
+    IsHitTestVisible="False"
     AutomationProperties.AccessibilityView="Raw">
-    <!-- 8 segments, bottom (index 0) to top (index 7); built in code-behind. -->
-    <Grid x:Name="SegmentsHost" RowSpacing="1" />
+    <Grid x:Name="SegmentsHost" />
 </UserControl>

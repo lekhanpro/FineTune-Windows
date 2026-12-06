@@ -1,38 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
+<!-- Edit Mode 1-based priority (upstream DeviceEditRow.EditablePriority): tabular M3 pill, focusable, inline editor. -->
 <UserControl
     x:Class="FineTune.Components.EditablePriority"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    MinWidth="22"
-    Height="20"
-    IsTabStop="False">
+    MinWidth="28"
+    Height="24"
+    IsTabStop="True"
+    UseSystemFocusVisuals="False">
     <Grid VerticalAlignment="Center">
         <Border x:Name="LabelHost"
-                MinWidth="20"
-                Height="18"
-                Padding="5,0,5,0"
-                CornerRadius="9"
-                BorderThickness="1"
-                Background="{ThemeResource FineTuneBadgeBrush}"
-                BorderBrush="{ThemeResource FineTuneHairlineBrush}"
-                HorizontalAlignment="Center"
-                ToolTipService.ToolTip="Click to type a priority">
+                MinWidth="24"
+                Height="24"
+                Padding="6,0,6,0"
+                CornerRadius="{StaticResource M3ShapeFull}"
+                BorderThickness="0"
+                Background="{ThemeResource M3SurfaceContainerHighest}"
+                HorizontalAlignment="Center">
             <TextBlock x:Name="Label"
-                       FontSize="11"
-                       FontWeight="SemiBold"
-                       Foreground="{ThemeResource FineTuneTextSecondaryBrush}"
+                       Style="{StaticResource M3LabelMediumEmphasized}"
+                       Typography.NumeralAlignment="Tabular"
+                       Foreground="{ThemeResource M3OnSurfaceVariant}"
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center"
                        TextAlignment="Center" />
         </Border>
         <TextBox x:Name="Editor"
-                 Style="{StaticResource FineTuneInlineEditorTextBoxStyle}"
-                 Width="34"
+                 Width="40"
+                 MinWidth="0"
+                 MinHeight="0"
+                 Padding="4,2,4,2"
+                 BorderThickness="1"
+                 CornerRadius="{StaticResource M3ShapeExtraSmall}"
                  TextAlignment="Center"
+                 InputScope="Number"
+                 FontFamily="{StaticResource M3FontFamily}"
+                 FontSize="12"
                  Visibility="Collapsed"
                  MaxLength="3"
-                 AutomationProperties.Name="Priority" />
+                 AutomationProperties.Name="Priority position" />
     </Grid>
 </UserControl>

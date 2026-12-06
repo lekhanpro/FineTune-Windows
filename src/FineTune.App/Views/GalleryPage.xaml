@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
+<!-- Every Material 3 Expressive control in one scrollable page (rendered twice, light | dark, by GalleryWindow). -->
+<UserControl
+    x:Class="FineTune.Views.GalleryPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:m3="using:FineTune.Material"
+    IsTabStop="False">
+
+    <Border x:Name="PageRoot" Background="{ThemeResource M3Surface}" Padding="24">
+        <StackPanel Spacing="28" MaxWidth="760" HorizontalAlignment="Left">
+
+            <StackPanel Spacing="4">
+                <TextBlock x:Name="ThemeTitle" Style="{StaticResource M3HeadlineSmallEmphasized}" Foreground="{ThemeResource M3OnSurface}" Text="Material 3 Expressive" />
+                <TextBlock x:Name="SeedText" Style="{StaticResource M3BodyMedium}" Foreground="{ThemeResource M3OnSurfaceVariant}" Typography.NumeralAlignment="Tabular" />
+            </StackPanel>
+
+            <!-- Colour roles -->
+            <StackPanel Spacing="12">
+                <TextBlock Style="{StaticResource M3TitleMediumEmphasized}" Foreground="{ThemeResource M3OnSurface}" Text="Color roles" />
+                <VariableSizedWrapGrid x:Name="SwatchGrid" Orientation="Horizontal" ItemWidth="120" ItemHeight="56" MaximumRowsOrColumns="6" />
+                <StackPanel x:Name="VuRow" Orientation="Horizontal" Spacing="6" />
+            </StackPanel>
+
+            <!-- Typography -->
+            <StackPanel Spacing="12">
+                <TextBlock Style="{StaticResource M3TitleMediumEmphasized}" Foreground="{ThemeResource M3OnSurface}" Text="Typography" />
+                <StackPanel x:Name="TypePanel" Spacing="4" />
+            </StackPanel>
+
+            <!-- Buttons -->
+            <StackPanel Spacing="12">
+                <TextBlock Style="{StaticResource M3TitleMediumEmphasized}" Foreground="{ThemeResource M3OnSurface}" Text="Buttons" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <m3:M3Button Variant="Filled" Text="Filled" Glyph="&#xE145;" />
+                    <m3:M3Button Variant="Tonal" Text="Tonal" />
+                    <m3:M3Button Variant="Outlined" Text="Outlined" />
+                    <m3:M3Button Variant="Text" Text="Text" />
+                    <m3:M3Button Variant="Elevated" Text="Elevated" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <m3:M3Button Variant="Filled" Text="Toggle" IsToggleButton="True" IsChecked="True" Glyph="&#xE838;" />
+                    <m3:M3Button Variant="Tonal" Text="Toggle" IsToggleButton="True" />
+                    <m3:M3Button Variant="Filled" Text="Medium" Size="Medium" />
+                    <m3:M3Button Variant="Filled" Text="XS" Size="ExtraSmall" />
+                    <m3:M3Button Variant="Filled" Text="Disabled" IsEnabled="False" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <m3:M3IconButton Variant="Standard" Glyph="&#xE8B8;" Label="Settings" />
+                    <m3:M3IconButton Variant="Filled" Glyph="&#xE050;" Label="Volume" />
+                    <m3:M3IconButton Variant="Tonal" Glyph="&#xE429;" Label="Equalizer" />
+                    <m3:M3IconButton Variant="Outlined" Glyph="&#xE5D4;" Label="More" />
+                    <m3:M3IconButton Variant="Standard" Glyph="&#xE838;" Label="Favourite" IsToggleButton="True" IsChecked="True" />
+                    <m3:M3IconButton Variant="Filled" Glyph="&#xE050;" CheckedGlyph="&#xE04F;" Label="Mute" IsToggleButton="True" IsChecked="True" IsDestructive="True" />
+                    <m3:M3IconButton Variant="Tonal" Glyph="&#xE029;" Label="Microphone" IsToggleButton="True" />
+                    <m3:M3IconButton Variant="Outlined" Glyph="&#xF10D;" Label="Pin" IsToggleButton="True" IsChecked="True" />
+                    <m3:M3IconButton Variant="Filled" Glyph="&#xE8B8;" Label="Disabled" IsEnabled="False" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <m3:M3Fab Size="Small" Glyph="&#xE145;" Label="Add (small)" />
+                    <m3:M3Fab Size="Regular" Glyph="&#xE521;" Label="Jam" ColorStyle="TertiaryContainer" />
+                    <m3:M3Fab Size="Large" Glyph="&#xE061;" Label="Record" ColorStyle="Primary" />
+                    <m3:M3Fab Size="Regular" Glyph="&#xE405;" Text="New scene" ColorStyle="SecondaryContainer" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Selection -->
+            <StackPanel Spacing="12">
+                <TextBlock Style="{StaticResource M3TitleMediumEmphasized}" Foreground="{ThemeResource M3OnSurface}" Text="Segmented groups, chips, switches" />
+                <m3:M3SegmentedButtonGroup SelectedIndex="0" AutomationProperties.Name="Appearance">
+                    <m3:M3Segment Text="System" Glyph="&#xE8B8;" />
+                    <m3:M3Segment Text="Light" Glyph="&#xE518;" />
+                    <m3:M3Segment Text="Dark" Glyph="&#xE51C;" />
+                </m3:M3SegmentedButtonGroup>
+                <m3:M3SegmentedButtonGroup SelectionMode="Multiple" ShowCheckmark="True" SegmentHeight="32" AutomationProperties.Name="Meters">
+                    <m3:M3Segment Text="Apps" IsSelected="True" />
+                    <m3:M3Segment Text="Devices" />
+                    <m3:M3Segment Text="Input" IsSelected="True" />
+                </m3:M3SegmentedButtonGroup>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <m3:M3Chip Kind="Assist" Text="Open folder" Glyph="&#xE2C8;" />
+                    <m3:M3Chip Kind="Filter" Text="Loudness" IsSelected="True" />
+                    <m3:M3Chip Kind="Filter" Text="Boost" />
+                    <m3:M3Chip Kind="Input" Text="Spotify" Glyph="&#xE405;" />
+                    <m3:M3Chip Kind="Assist" Text="Elevated" IsElevated="True" Glyph="&#xE425;" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                    <m3:M3Switch IsOn="True" Header="Launch at login" />
+                    <m3:M3Switch IsOn="False" Header="Translucent background" />
+                    <m3:M3Switch IsOn="True" ShowIcons="False" Header="No icons" />
+                    <m3:M3Switch IsOn="True" IsEnabled="False" Header="Disabled" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Sliders -->
+            <StackPanel Spacing="12">
+                <TextBlock Style="{StaticResource M3TitleMediumEmphasized}" Foreground="{ThemeResource M3OnSurface}" Text="Sliders" />
+                <m3:M3Slider Width="360" HorizontalAlignment="Left" Minimum="0" Maximum="100" Value="62" ValueLabelFormat="{}{0:0}%" AutomationProperties.Name="Volume" />
+                <m3:M3Slider Width="360" HorizontalAlignment="Left" Minimum="0" Maximum="10" StepFrequency="1" Value="4" AutomationProperties.Name="Discrete" />
+                <m3:M3Slider Width="360" HorizontalAlignment="Left" Minimum="-12" Maximum="12" OriginValue="0" Value="-5" ValueLabelFormat="{}{0:+0;-0;0} dB" AutomationProperties.Name="Gain" />
+                <m3:M3Slider Width="360" HorizontalAlignment="Left" Value="40" ActiveRole="Error" AutomationProperties.Name="Muted volume" />
+                <StackPanel x:Name="EqRow" Orientation="Horizontal" Spacing="4" Height="180" Margin="56,8,0,0" />
+            </StackPanel>
+
+            <!-- Cards -->
+            <StackPanel Spacing="12">
+                <TextBlock Style="{StaticResource M3TitleMediumEmphasized}" Foreground="{ThemeResource M3OnSurface}" Text="Cards" />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <m3:M3Card Variant="Filled" Width="200">
+                        <StackPanel Spacing="4">
+                            <TextBlock Style="{StaticResource M3TitleMedium}" Foreground="{ThemeResource M3OnSurface}" Text="Filled" />
+                            <TextBlock Style="{StaticResource M3BodyMedium}" Foreground="{ThemeResource M3OnSurfaceVariant}" Text="surfaceContainerHighest" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </m3:M3Card>
+                    <m3:M3Card Variant="Elevated" Width="200" IsClickable="True" AutomationProperties.Name="Elevated card">
+                        <StackPanel Spacing="4">
+                            <TextBlock Style="{StaticResource M3TitleMedium}" Foreground="{ThemeResource M3OnSurface}" Text="Elevated" />
+                            <TextBlock Style="{StaticResource M3BodyMedium}" Foreground="{ThemeResource M3OnSurfaceVariant}" Text="Clickable" />
+                        </StackPanel>
+                    </m3:M3Card>
+                    <m3:M3Card Variant="Outlined" Width="200">
+                        <StackPanel Spacing="4">
+                            <TextBlock Style="{StaticResource M3TitleMedium}" Foreground="{ThemeResource M3OnSurface}" Text="Outlined" />
+                            <TextBlock Style="{StaticResource M3BodyMedium}" Foreground="{ThemeResource M3OnSurfaceVariant}" Text="outlineVariant" />
+                        </StackPanel>
+                    </m3:M3Card>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Progress -->
+            <StackPanel Spacing="12">
+                <TextBlock Style="{StaticResource M3TitleMediumEmphasized}" Foreground="{ThemeResource M3OnSurface}" Text="Progress" />
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                    <m3:M3LoadingIndicator IsActive="True" />
+                    <m3:M3LoadingIndicator IsActive="True" IsContained="True" />
+                    <m3:M3LoadingIndicator IsActive="True" IndicatorSize="32" />
+                </StackPanel>
+                <m3:M3WavyProgress Width="360" HorizontalAlignment="Left" Value="0.35" AutomationProperties.Name="Recording" />
+                <m3:M3WavyProgress Width="360" HorizontalAlignment="Left" Value="0.8" ActiveRole="Tertiary" AutomationProperties.Name="Sleep timer" />
+                <m3:M3WavyProgress Width="360" HorizontalAlignment="Left" IsIndeterminate="True" AutomationProperties.Name="Working" />
+                <m3:M3WavyProgress Width="360" HorizontalAlignment="Left" Value="0.5" IsWavy="False" AutomationProperties.Name="Flat" />
+            </StackPanel>
+
+            <!-- Navigation, menus, dialogs -->
+            <StackPanel Spacing="12">
+                <TextBlock Style="{StaticResource M3TitleMediumEmphasized}" Foreground="{ThemeResource M3OnSurface}" Text="Navigation rail, menu, dialog" />
+                <StackPanel Orientation="Horizontal" Spacing="24">
+                    <Border Background="{ThemeResource M3SurfaceContainer}" CornerRadius="{StaticResource M3ShapeExtraLarge}">
+                        <m3:M3NavigationRail x:Name="Rail" SelectedIndex="0" AutomationProperties.Name="Settings sections">
+                            <m3:M3NavigationRailItem Label="General" Glyph="&#xE8B8;" />
+                            <m3:M3NavigationRailItem Label="Audio" Glyph="&#xE1B8;" Badge=" " />
+                            <m3:M3NavigationRailItem Label="Shortcuts" Glyph="&#xE312;" />
+                            <m3:M3NavigationRailItem Label="About" Glyph="&#xE88E;" Badge="3" />
+                        </m3:M3NavigationRail>
+                    </Border>
+                    <StackPanel Spacing="12" VerticalAlignment="Top">
+                        <m3:M3Button x:Name="MenuButton" Variant="Tonal" Text="Open menu" Glyph="&#xE5D4;" />
+                        <m3:M3Button x:Name="DialogButton" Variant="Outlined" Text="Open dialog" Glyph="&#xE88E;" />
+                        <TextBlock x:Name="StatusText" Style="{StaticResource M3BodySmall}" Foreground="{ThemeResource M3OnSurfaceVariant}" />
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

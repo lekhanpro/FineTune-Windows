@@ -3,7 +3,9 @@
 
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using System.Globalization;
 using FineTune.DesignSystem;
+using FineTune.Material;
 using FineTune.Models;
 using FineTune.Services;
 
@@ -29,8 +31,17 @@ public enum HudVariant
 /// </summary>
 public sealed class HudViewModel : ObservableObject, IDisposable
 {
-    /// <summary>Feedback text of the "No controllable app" HUD (spec §5).</summary>
-    public const string NotControlledText = "Not controlled / not playing audio";
+    /// <summary>Feedback text of the "No controllable app" HUD (upstream PerAppHUD wording).</summary>
+    public const string NotControlledText = "Not controlled by FineTune";
+
+    /// <summary>Title of the "not controlled" HUD when no target app resolved at all (upstream fallback).</summary>
+    public const string NoTargetAppTitle = "FineTune isn't controlling this app yet";
+
+    /// <summary>Device name used by Narrator when the device has no name (upstream "Unknown device").</summary>
+    public const string UnknownDeviceName = "Unknown device";
+
+    /// <summary>Opacity of the slider / tiles while muted (upstream: 0.5).</summary>
+    public const double MutedContentOpacity = 0.5;
 
     private readonly AudioEngineCoordinator _coordinator;
     private AudioDevice? _device;
@@ -65,6 +76,15 @@ public sealed class HudViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsAppVariant));
                 OnPropertyChanged(nameof(Caption));
                 OnPropertyChanged(nameof(HasCaption));
+                OnPropertyChanged(nameof(IsDeviceVariant));
+                OnPropertyChanged(nameof(IsInteractive));
+                OnPropertyChanged(nameof(ShowsSlider));
+                OnPropertyChanged(nameof(ShowsProgress));
+                OnPropertyChanged(nameof(ShowsStatusText));
+                OnPropertyChanged(nameof(ShowsMuteButton));
+                OnPropertyChanged(nameof(ShowsAppIcon));
+                OnPropertyChanged(nameof(ShowsInlineSpeaker));
+                OnPropertyChanged(nameof(DisplayTitle));
                 RaiseDerived();
             }
         }
@@ -80,9 +100,20 @@ public sealed class HudViewModel : ObservableObject, IDisposable
             {
                 OnPropertyChanged(nameof(Caption));
                 OnPropertyChanged(nameof(HasCaption));
+                OnPropertyChanged(nameof(DisplayTitle));
+                OnPropertyChanged(nameof(AccessibleText));
+                OnPropertyChanged(nameof(AnnouncementText));
             }
         }
     }
+
+    /// <summary>
+    /// Title shown in the Tahoe HUD. The "not controlled" HUD without an app name shows
+    /// <see cref="NoTargetAppTitle"/>; otherwise a single space when empty so the row keeps its height (upstream).
+    /// </summary>
+    public string DisplayTitle => _title.Length > 0
+        ? _title
+        : IsNoControllableApp ? NoTargetAppTitle : " ";
 
     /// <summary>0..1 (device scalar or app slider position).</summary>
     public double Volume
@@ -110,22 +141,147 @@ public sealed class HudViewModel : ObservableObject, IDisposable
 
     public bool IsAppVariant => _variant is HudVariant.AppVolume or HudVariant.AppMute or HudVariant.NoControllableApp;
 
+    /// <summary>Default output device HUD (media keys).</summary>
+    public bool IsDeviceVariant => _variant == HudVariant.DeviceVolume;
+
+    /// <summary>
+    /// True when the HUD takes input (slider drag, wheel, mute button). Only the device HUD is interactive; per-app
+    /// HUDs are read-only and click-through (upstream <c>PerAppHUD</c>, <c>ignoresMouseEvents</c>).
+    /// </summary>
+    public bool IsInteractive => _variant == HudVariant.DeviceVolume;
+
+    /// <summary>Tahoe: the draggable <c>M3Slider</c> (device HUD).</summary>
+    public bool ShowsSlider => _variant == HudVariant.DeviceVolume;
+
+    /// <summary>Tahoe: the read-only linear progress bar (per-app volume HUD).</summary>
+    public bool ShowsProgress => _variant == HudVariant.AppVolume;
+
+    /// <summary>Tahoe: the status line ("Muted" / "Unmuted" / "Not controlled by FineTune").</summary>
+    public bool ShowsStatusText => _variant is HudVariant.AppMute or HudVariant.NoControllableApp;
+
+    /// <summary>Tahoe: the leading mute icon button (device HUD).</summary>
+    public bool ShowsMuteButton => _variant == HudVariant.DeviceVolume;
+
+    /// <summary>Tahoe: the leading app icon (per-app HUDs, generic app glyph as fallback).</summary>
+    public bool ShowsAppIcon => IsAppVariant;
+
+    /// <summary>Tahoe: speaker glyph in front of the progress bar / status line of the per-app volume and mute HUDs.</summary>
+    public bool ShowsInlineSpeaker => _variant is HudVariant.AppVolume or HudVariant.AppMute;
+
+    /// <summary>Read-only progress (0..100) of the per-app volume HUD.</summary>
+    public double ProgressValue => _variant == HudVariant.AppVolume ? Percent : 0;
+
+    /// <summary>
+    /// Slider small change / wheel step in percent: the configured volume hotkey step
+    /// (<see cref="AudioEngineCoordinator.VolumeStep"/>), at least 1 %.
+    /// </summary>
+    public double SliderStep
+    {
+        get
+        {
+            double step = _coordinator.VolumeStep * 100.0;
+            return double.IsFinite(step) ? Math.Clamp(Math.Round(step, 2), 1.0, 100.0) : 1.0;
+        }
+    }
+
+    /// <summary>Muted, or at 0 % (upstream treats a silent slider as muted for the icon and dimming).</summary>
+    public bool IsSilent => IsControllable && (_isMuted || Percent == 0);
+
+    /// <summary>Material Symbols speaker glyph: muted / 0 % / 1..33 % / 34..100 % (<see cref="MaterialSymbols"/>).</summary>
+    public string SpeakerSymbol
+    {
+        get
+        {
+            if (IsNoControllableApp || _isMuted) return MaterialSymbols.VolumeOff;
+            return SpeakerLevel switch
+            {
+                0 => MaterialSymbols.VolumeMute,
+                1 => MaterialSymbols.VolumeDown,
+                _ => MaterialSymbols.VolumeUp,
+            };
+        }
+    }
+
+    /// <summary>
+    /// Opacity of the slider / progress bar (Tahoe) and the tile bar (Classic): dimmed while muted or at 0 %
+    /// (upstream counts a silent slider as muted for the icon and the dimming).
+    /// </summary>
+    public double ContentOpacity => IsSilent ? MutedContentOpacity : 1.0;
+
+    /// <summary>Classic HUD: the muted / zero glyph is drawn 2 DIP lower (upstream optical centring, y + 2 pt).</summary>
+    public double ClassicGlyphOffset => IsSilent || IsNoControllableApp ? 2.0 : 0.0;
+
+    /// <summary>Narrator name / tooltip of the Tahoe speaker button.</summary>
+    public string MuteButtonLabel => _isMuted ? "Unmute" : "Mute";
+
+    /// <summary>
+    /// Narrator name of the Tahoe HUD (upstream: "Device, volume n percent" / "Device, muted, volume at n percent";
+    /// per-app: "App, unmuted" / "App, not controlled by FineTune").
+    /// </summary>
+    public string AccessibleText
+    {
+        get
+        {
+            string pct = Percent.ToString(CultureInfo.CurrentCulture);
+            string name = SpokenTitle;
+            return _variant switch
+            {
+                HudVariant.NoControllableApp => name + ", not controlled by FineTune",
+                HudVariant.AppMute => name + (_isMuted ? ", muted" : ", unmuted"),
+                _ when _isMuted => name + ", muted, volume at " + pct + " percent",
+                _ => name + ", volume " + pct + " percent",
+            };
+        }
+    }
+
+    /// <summary>
+    /// Screen-reader announcement raised on every show (upstream <c>postAccessibilityAnnouncement</c>): device =
+    /// "{device}, volume {n} percent" / "{device}, muted"; per-app = "{title}, volume {n} percent" /
+    /// "{title}, muted" / "{title}, unmuted" / "{title}, not controlled by FineTune".
+    /// </summary>
+    public string AnnouncementText
+    {
+        get
+        {
+            string name = SpokenTitle;
+            return _variant switch
+            {
+                HudVariant.NoControllableApp => name + ", not controlled by FineTune",
+                HudVariant.AppMute => name + (_isMuted ? ", muted" : ", unmuted"),
+                _ when _isMuted => name + ", muted",
+                _ => name + ", volume " + Percent.ToString(CultureInfo.CurrentCulture) + " percent",
+            };
+        }
+    }
+
+    /// <summary>Title as spoken by Narrator ("Unknown device" / the no-target sentence when empty).</summary>
+    private string SpokenTitle => _title.Length > 0
+        ? _title
+        : _variant == HudVariant.DeviceVolume ? UnknownDeviceName : NoTargetAppTitle;
+
+    /// <summary>Narrator text of the Classic HUD (upstream: "Muted" / "Volume n percent").</summary>
+    public string ClassicAccessibleText => IsNoControllableApp
+        ? NotControlledText
+        : _isMuted ? "Muted" : "Volume " + Percent.ToString(CultureInfo.CurrentCulture) + " percent";
+
     /// <summary>0..100 (rounded half away from zero, as everywhere else in FineTune).</summary>
     public int Percent => IsNoControllableApp ? 0 : VolumeMapping.ToPercent(_volume);
 
-    /// <summary>Right-aligned tabular percentage ("Muted" while muted, empty for the feedback HUD).</summary>
+    /// <summary>
+    /// Right-aligned tabular percentage "{n}%": always the number, also while muted (upstream; the muted state is shown
+    /// by the icon and the dimming). Empty for the mute and "not controlled" HUDs, which show a status line instead.
+    /// </summary>
     public string PercentText => _variant switch
     {
-        HudVariant.NoControllableApp => string.Empty,
-        _ when _isMuted => "Muted",
-        _ => Percent.ToString(System.Globalization.CultureInfo.CurrentCulture) + "%",
+        HudVariant.NoControllableApp or HudVariant.AppMute => string.Empty,
+        _ => Percent.ToString(CultureInfo.CurrentCulture) + "%",
     };
 
     /// <summary>Speaker glyph: 0 / 1..33 / 34..66 / 67..100 / muted (Segoe Fluent Icons).</summary>
     public string SpeakerGlyph => IsNoControllableApp ? Glyphs.Muted : Glyphs.SpeakerForVolume(_volume, _isMuted);
 
-    /// <summary>True when the speaker glyph is drawn in the mute colour (system red, 85 %).</summary>
-    public bool IsMuteIndicatorVisible => _isMuted && IsControllable;
+    /// <summary>True when the speaker glyph is drawn in the mute (M3 error) colour: muted, or silent at 0 % (upstream).</summary>
+    public bool IsMuteIndicatorVisible => IsSilent;
 
     /// <summary>Inverse of <see cref="IsMuteIndicatorVisible"/> (normal foreground glyph).</summary>
     public bool IsSpeakerGlyphVisible => !IsMuteIndicatorVisible;
@@ -156,7 +312,7 @@ public sealed class HudViewModel : ObservableObject, IDisposable
     public string Caption => _variant switch
     {
         HudVariant.DeviceVolume => string.Empty,
-        HudVariant.NoControllableApp => _title.Length > 0 ? _title + " · Not playing audio" : "Not playing audio",
+        HudVariant.NoControllableApp => _title.Length > 0 ? _title + " · " + NotControlledText : NoTargetAppTitle,
         _ => _title,
     };
 
@@ -171,7 +327,7 @@ public sealed class HudViewModel : ObservableObject, IDisposable
         {
             double clamped = double.IsNaN(value) ? 0 : Math.Clamp(value, 0, 100);
             if (!SetProperty(ref _sliderValue, clamped)) return;
-            if (_suppressSliderWrite || !IsControllable) return;
+            if (_suppressSliderWrite || !IsInteractive) return;
             ApplySliderVolume(clamped / 100.0);
         }
     }
@@ -280,28 +436,41 @@ public sealed class HudViewModel : ObservableObject, IDisposable
 
     private void ApplySliderVolume(double volume01)
     {
-        if (_variant == HudVariant.DeviceVolume)
-        {
-            if (_deviceUid is null) return;
-            _coordinator.SetDeviceVolume(_deviceUid, volume01);
-            if (_isMuted && volume01 > VolumeMapping.MuteThreshold) _coordinator.SetDeviceMuted(_deviceUid, false);
-        }
-        else
-        {
-            if (_appId is null) return;
-            _coordinator.SetAppVolume(_appId, volume01);
-            if (_isMuted && volume01 > VolumeMapping.MuteThreshold) _coordinator.SetAppMuted(_appId, false);
-        }
+        if (_variant == HudVariant.DeviceVolume ? _deviceUid is null : _appId is null) return;
 
-        // Reflect the result without echoing back into the slider while it is being dragged.
+        // Model change notifications raised by the writes below must not echo back into the slider being dragged
+        // (sticky drag value): keep the slider write-suppressed until the model has been re-read.
         _suppressSliderWrite = true;
         try
         {
+            if (_variant == HudVariant.DeviceVolume)
+            {
+                string uid = _deviceUid!;
+                // Upstream hud.volumeWriter: muted and audible → unmute; not muted and silent → mute; then the gain.
+                bool audible = volume01 > VolumeMapping.MuteThreshold;
+                _coordinator.SetDeviceVolume(uid, volume01);
+                if (_isMuted && audible) _coordinator.SetDeviceMuted(uid, false);
+                else if (!_isMuted && !audible) _coordinator.SetDeviceMuted(uid, true);
+                // Volume feedback pop (the engine throttles it to one per 0.15 s), same switch as the media keys.
+                if (_coordinator.PlayVolumeFeedbackSound && audible)
+                {
+                    _coordinator.Engine.PlayVolumeFeedback((float)volume01);
+                }
+            }
+            else
+            {
+                string appId = _appId!;
+                _coordinator.SetAppVolume(appId, volume01);
+                if (_isMuted && volume01 > VolumeMapping.MuteThreshold) _coordinator.SetAppMuted(appId, false);
+            }
+
+            // Reflect the result (icon, percentage, dimming) without moving the slider.
             RefreshFromModel(updateSlider: false);
             if (_device is null && _app is null)
             {
                 Volume = volume01;
                 if (volume01 > VolumeMapping.MuteThreshold) IsMuted = false;
+                else if (_variant == HudVariant.DeviceVolume) IsMuted = true;
             }
         }
         finally
@@ -318,6 +487,8 @@ public sealed class HudViewModel : ObservableObject, IDisposable
         Volume = volume;
         IsMuted = isMuted;
         OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(SliderStep));
+        OnPropertyChanged(nameof(AnnouncementText));
         SyncSlider();
     }
 
@@ -375,6 +546,15 @@ public sealed class HudViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsSpeakerGlyphVisible));
         OnPropertyChanged(nameof(LitSegments));
         OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(IsSilent));
+        OnPropertyChanged(nameof(SpeakerSymbol));
+        OnPropertyChanged(nameof(ContentOpacity));
+        OnPropertyChanged(nameof(ClassicGlyphOffset));
+        OnPropertyChanged(nameof(MuteButtonLabel));
+        OnPropertyChanged(nameof(AccessibleText));
+        OnPropertyChanged(nameof(AnnouncementText));
+        OnPropertyChanged(nameof(ClassicAccessibleText));
+        OnPropertyChanged(nameof(ProgressValue));
     }
 
     private void OnDevicePropertyChanged(object? sender, PropertyChangedEventArgs e)

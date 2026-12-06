@@ -9,8 +9,9 @@ using Microsoft.UI.Xaml.Media;
 namespace FineTune.DesignSystem;
 
 /// <summary>
-/// Spec §6 row surface: rows rest flat (clear fill and border) and reveal <c>hoverSurface</c> plus a hairline border
-/// while the pointer is over them or while they hold keyboard focus (<see cref="IsHighlightedProperty"/>).
+/// Row surface (Material 3): rows rest flat (clear fill) and reveal the tonal <c>M3SurfaceContainerHigh</c> while the
+/// pointer is over them or while they hold keyboard focus (<see cref="IsHighlightedProperty"/>); pressed rows use
+/// <c>M3SurfaceContainerHighest</c> (when <see cref="ShowPressedProperty"/> is set).
 /// Works on <see cref="Border"/>, <see cref="Panel"/> (fill only) and <see cref="Control"/>.
 /// </summary>
 public static class RowHover
@@ -123,13 +124,14 @@ public static class RowHover
 
     private static void Apply(FrameworkElement element)
     {
+        // M3: tonal surfaces only (no hairline) — hover / focus = surfaceContainerHigh, pressed = surfaceContainerHighest.
         if ((bool)element.GetValue(IsPressedProperty))
         {
-            SetSurface(element, ThemeBrushes.Get(element, "FineTunePressedSurfaceBrush"), ThemeBrushes.Get(element, "FineTuneHairlineBrush"));
+            SetSurface(element, ThemeBrushes.Get(element, "M3SurfaceContainerHighest"), ClearBrush);
         }
         else if (IsRevealed(element))
         {
-            SetSurface(element, ThemeBrushes.Get(element, "FineTuneHoverSurfaceBrush"), ThemeBrushes.Get(element, "FineTuneHairlineBrush"));
+            SetSurface(element, ThemeBrushes.Get(element, "M3SurfaceContainerHigh"), ClearBrush);
         }
         else
         {

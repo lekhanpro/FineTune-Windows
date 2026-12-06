@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
+<!-- Settings window, Material 3 Expressive: M3NavigationRail + scrolling pages of M3 cards (section title, rows with a
+     min height of 52 and a trailing control, inset dividers). Tile pickers, swatches, scene rows and rail destinations
+     are built in code (SettingsWindow.xaml.cs) so their colours come straight from the live M3 schemes. -->
 <Window
     x:Class="FineTune.Views.SettingsWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -8,429 +11,313 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:components="using:FineTune.Components"
-    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
+    xmlns:m3="using:FineTune.Material"
     mc:Ignorable="d"
     Title="FineTune Settings">
 
-    <Grid x:Name="RootGrid">
+    <Grid x:Name="RootGrid" Background="{ThemeResource M3Surface}">
         <Grid.Resources>
-            <!-- Settings card: one group of rows. -->
-            <Style x:Key="SettingsCardStyle" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
-                <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="CornerRadius" Value="8" />
-                <Setter Property="Padding" Value="16,12" />
+            <Style x:Key="PageTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource M3HeadlineSmall}">
+                <Setter Property="Foreground" Value="{ThemeResource M3OnSurface}" />
+                <Setter Property="Margin" Value="4,0,0,4" />
             </Style>
-            <Style x:Key="SectionHeaderStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
-                <Setter Property="Margin" Value="2,14,0,6" />
+            <Style x:Key="PageSubtitleStyle" TargetType="TextBlock" BasedOn="{StaticResource M3BodyMedium}">
+                <Setter Property="Foreground" Value="{ThemeResource M3OnSurfaceVariant}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="Margin" Value="4,0,0,0" />
             </Style>
-            <Style x:Key="PageTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
-                <Setter Property="Margin" Value="0,0,0,4" />
+            <Style x:Key="SectionHeaderStyle" TargetType="TextBlock" BasedOn="{StaticResource M3TitleSmall}">
+                <Setter Property="Foreground" Value="{ThemeResource M3Primary}" />
+                <Setter Property="Margin" Value="16,24,0,8" />
             </Style>
-            <Style x:Key="RowTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+            <Style x:Key="RowTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource M3BodyLarge}">
+                <Setter Property="Foreground" Value="{ThemeResource M3OnSurface}" />
                 <Setter Property="TextWrapping" Value="Wrap" />
             </Style>
-            <Style x:Key="RowDetailStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Style x:Key="RowDetailStyle" TargetType="TextBlock" BasedOn="{StaticResource M3BodyMedium}">
+                <Setter Property="Foreground" Value="{ThemeResource M3OnSurfaceVariant}" />
                 <Setter Property="TextWrapping" Value="Wrap" />
                 <Setter Property="Margin" Value="0,2,0,0" />
             </Style>
-            <Style x:Key="RowSeparatorStyle" TargetType="Rectangle">
-                <Setter Property="Height" Value="1" />
-                <Setter Property="Margin" Value="0,10" />
-                <Setter Property="Fill" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
-            </Style>
-            <Style x:Key="CompactToggleStyle" TargetType="ToggleSwitch">
-                <Setter Property="OnContent" Value="" />
-                <Setter Property="OffContent" Value="" />
-                <!-- The ToggleSwitch template measures to 154 DIPs even with empty On/Off content. Pin the width to
-                     track (40) + content gap (12) and pull the gap into the card padding so the track ends at the
-                     card's content edge without clipping the track stroke. -->
-                <Setter Property="MinWidth" Value="0" />
-                <Setter Property="Width" Value="52" />
-                <Setter Property="HorizontalAlignment" Value="Right" />
+            <Style x:Key="RowValueStyle" TargetType="TextBlock" BasedOn="{StaticResource M3LabelLarge}">
+                <Setter Property="Foreground" Value="{ThemeResource M3OnSurfaceVariant}" />
                 <Setter Property="VerticalAlignment" Value="Center" />
-                <Setter Property="Margin" Value="12,0,-8,0" />
+            </Style>
+            <Style x:Key="RowDividerStyle" TargetType="Rectangle">
+                <Setter Property="Height" Value="1" />
+                <Setter Property="Margin" Value="0,4,0,4" />
+                <Setter Property="Fill" Value="{ThemeResource M3OutlineVariant}" />
+            </Style>
+            <Style x:Key="RowGridStyle" TargetType="Grid">
+                <Setter Property="MinHeight" Value="56" />
+                <Setter Property="ColumnSpacing" Value="16" />
+                <Setter Property="Padding" Value="0,8,0,8" />
+            </Style>
+            <Style x:Key="SettingsCardStyle" TargetType="m3:M3Card">
+                <Setter Property="Variant" Value="Filled" />
+                <Setter Property="Padding" Value="16,4,16,4" />
             </Style>
             <Style x:Key="TilePickerStyle" TargetType="GridView">
                 <Setter Property="SelectionMode" Value="Single" />
                 <Setter Property="IsItemClickEnabled" Value="False" />
                 <Setter Property="Padding" Value="0" />
-                <Setter Property="Margin" Value="-4,8,0,0" />
+                <Setter Property="Margin" Value="0,8,0,4" />
                 <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled" />
                 <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
                 <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
+                <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
             </Style>
-            <Style x:Key="TilePreviewStyle" TargetType="Border">
-                <Setter Property="Width" Value="112" />
-                <Setter Property="Height" Value="72" />
-                <Setter Property="CornerRadius" Value="6" />
-                <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}" />
-                <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorTertiaryBrush}" />
+            <!-- Tile items draw their own M3 selection (primary outline + emphasized label); the template is a bare presenter. -->
+            <Style x:Key="TileItemStyle" TargetType="GridViewItem">
+                <Setter Property="Margin" Value="0,0,12,8" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="CornerRadius" Value="{StaticResource M3ShapeMedium}" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource M3Secondary}" />
+                <Setter Property="FocusVisualPrimaryThickness" Value="3" />
+                <Setter Property="FocusVisualSecondaryThickness" Value="0" />
+                <Setter Property="FocusVisualMargin" Value="-3" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="GridViewItem">
+                            <ContentPresenter
+                                Background="Transparent"
+                                Padding="{TemplateBinding Padding}"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}" />
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
-            <Style x:Key="TileLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-                <Setter Property="HorizontalAlignment" Value="Center" />
-                <Setter Property="Margin" Value="0,6,0,2" />
-            </Style>
-            <Style x:Key="LinkChipStyle" TargetType="Button">
-                <Setter Property="CornerRadius" Value="14" />
-                <Setter Property="Padding" Value="12,5" />
-                <Setter Property="MinHeight" Value="28" />
-            </Style>
-            <SolidColorBrush x:Key="PreviewLightSurfaceBrush" Color="#FFF3F3F3" />
-            <SolidColorBrush x:Key="PreviewLightBarBrush" Color="#FFBDBDBD" />
-            <SolidColorBrush x:Key="PreviewDarkSurfaceBrush" Color="#FF202020" />
-            <SolidColorBrush x:Key="PreviewDarkBarBrush" Color="#FF5A5A5A" />
         </Grid.Resources>
 
         <Grid.RowDefinitions>
-            <RowDefinition Height="32" />
+            <RowDefinition Height="40" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <!-- Custom title bar (ExtendsContentIntoTitleBar). -->
-        <Grid x:Name="AppTitleBar" Height="32" Padding="14,0,140,0">
-            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                <Image x:Name="TitleBarIcon" Width="16" Height="16" />
-                <TextBlock x:Name="TitleBarText" Style="{StaticResource CaptionTextBlockStyle}" Text="FineTune Settings" VerticalAlignment="Center" />
+        <Grid x:Name="AppTitleBar" Height="40" Padding="20,0,140,0">
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <Image x:Name="TitleBarIcon" Width="16" Height="16" AutomationProperties.AccessibilityView="Raw" />
+                <TextBlock x:Name="TitleBarText" Style="{StaticResource M3LabelLarge}" Foreground="{ThemeResource M3OnSurface}" Text="FineTune Settings" VerticalAlignment="Center" />
             </StackPanel>
         </Grid>
 
-        <NavigationView
-            x:Name="Nav"
-            Grid.Row="1"
-            PaneDisplayMode="Left"
-            IsBackButtonVisible="Collapsed"
-            IsSettingsVisible="False"
-            IsPaneToggleButtonVisible="False"
-            OpenPaneLength="184"
-            IsTitleBarAutoPaddingEnabled="False"
-            SelectionChanged="OnNavSelectionChanged">
-            <NavigationView.MenuItems>
-                <NavigationViewItem Content="General" Tag="general">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE713;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Audio" Tag="audio">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE767;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Shortcuts" Tag="shortcuts">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE765;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Updates" Tag="updates">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE895;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="About" Tag="about">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE946;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-            </NavigationView.MenuItems>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-            <Grid>
+            <m3:M3NavigationRail
+                x:Name="Rail"
+                VerticalAlignment="Top"
+                AutomationProperties.Name="Settings pages"
+                SelectionChanged="OnRailSelectionChanged" />
+
+            <Grid x:Name="ContentHost" Grid.Column="1" Background="{ThemeResource M3SurfaceContainerLow}" CornerRadius="28,0,0,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <InfoBar
-                    x:Name="ErrorInfoBar"
-                    Margin="24,12,24,0"
-                    IsOpen="False"
-                    Severity="Warning"
-                    Title="FineTune" />
+                <!-- Non-fatal error banner (M3: errorContainer card with a close icon button). -->
+                <Border
+                    x:Name="ErrorBanner"
+                    Margin="24,16,24,0"
+                    Padding="16,8,8,8"
+                    Background="{ThemeResource M3ErrorContainer}"
+                    CornerRadius="{StaticResource M3ShapeLarge}"
+                    Visibility="Collapsed"
+                    AutomationProperties.LiveSetting="Assertive">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <m3:MaterialIcon Glyph="&#xE000;" Size="20" Fill="True" Foreground="{ThemeResource M3OnErrorContainer}" VerticalAlignment="Center" />
+                        <TextBlock x:Name="ErrorBannerText" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource M3BodyMedium}" Foreground="{ThemeResource M3OnErrorContainer}" TextWrapping="Wrap" />
+                        <m3:M3IconButton Grid.Column="2" Glyph="&#xE5CD;" Label="Dismiss" ButtonSize="40" IconSize="20" Click="OnDismissErrorClick" />
+                    </Grid>
+                </Border>
 
                 <!-- ============================================================ General -->
-                <ScrollViewer x:Name="GeneralPage" Grid.Row="1" Padding="24,16,24,24" VerticalScrollBarVisibility="Auto">
-                    <StackPanel Spacing="0">
+                <ScrollViewer x:Name="GeneralPage" Grid.Row="1" Padding="24,20,24,24" VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="GeneralContent">
                         <TextBlock Style="{StaticResource PageTitleStyle}" Text="General" />
 
-                        <Border Margin="0,12,0,0" Style="{StaticResource SettingsCardStyle}">
+                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="General" />
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" AutomationProperties.Name="General">
                             <StackPanel>
-                                <Grid>
+                                <Grid Style="{StaticResource RowGridStyle}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Style="{StaticResource RowTitleStyle}" Text="Launch at Login" />
-                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="Start FineTune in the notification area when you sign in to Windows." />
+                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="Start FineTune in the notification area when you sign in to Windows" />
                                     </StackPanel>
-                                    <ToggleSwitch
-                                        Grid.Column="1"
-                                        AutomationProperties.Name="Launch at Login"
-                                        IsOn="{x:Bind ViewModel.LaunchAtLogin, Mode=TwoWay}"
-                                        Style="{StaticResource CompactToggleStyle}" />
+                                    <m3:M3Switch Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Launch at Login" IsOn="{x:Bind ViewModel.LaunchAtLogin, Mode=TwoWay}" />
                                 </Grid>
-                                <Rectangle Style="{StaticResource RowSeparatorStyle}" />
-                                <Grid>
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <Grid Style="{StaticResource RowGridStyle}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Style="{StaticResource RowTitleStyle}" Text="Device Disconnect Alerts" />
-                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="Show a notification when an output device disconnects." />
+                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="Show notification when an audio device disconnects" />
                                     </StackPanel>
-                                    <ToggleSwitch
-                                        Grid.Column="1"
-                                        AutomationProperties.Name="Device Disconnect Alerts"
-                                        IsOn="{x:Bind ViewModel.ShowDeviceDisconnectAlerts, Mode=TwoWay}"
-                                        Style="{StaticResource CompactToggleStyle}" />
+                                    <m3:M3Switch Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Device Disconnect Alerts" IsOn="{x:Bind ViewModel.ShowDeviceDisconnectAlerts, Mode=TwoWay}" />
                                 </Grid>
                             </StackPanel>
-                        </Border>
+                        </m3:M3Card>
 
-                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Appearance" />
-                        <Border Style="{StaticResource SettingsCardStyle}">
+                        <TextBlock x:Name="AppearanceHeader" Style="{StaticResource SectionHeaderStyle}" Text="Appearance" />
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" AutomationProperties.Name="Appearance">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource RowTitleStyle}" Text="Theme" />
-                                <GridView
-                                    x:Name="ThemePicker"
-                                    AutomationProperties.Name="Theme"
-                                    SelectedIndex="{x:Bind ViewModel.AppearanceIndex, Mode=TwoWay}"
-                                    Style="{StaticResource TilePickerStyle}">
-                                    <GridViewItem AutomationProperties.Name="System">
-                                        <StackPanel>
-                                            <Border Style="{StaticResource TilePreviewStyle}">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="*" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <Border Background="{StaticResource PreviewLightSurfaceBrush}" CornerRadius="5,0,0,5">
-                                                        <StackPanel Margin="10,14,0,0" Spacing="6">
-                                                            <Rectangle Width="34" Height="6" HorizontalAlignment="Left" Fill="{StaticResource PreviewLightBarBrush}" RadiusX="3" RadiusY="3" />
-                                                            <Rectangle Width="24" Height="6" HorizontalAlignment="Left" Fill="{StaticResource PreviewLightBarBrush}" RadiusX="3" RadiusY="3" />
-                                                        </StackPanel>
-                                                    </Border>
-                                                    <Border Grid.Column="1" Background="{StaticResource PreviewDarkSurfaceBrush}" CornerRadius="0,5,5,0">
-                                                        <StackPanel Margin="10,14,0,0" Spacing="6">
-                                                            <Rectangle Width="34" Height="6" HorizontalAlignment="Left" Fill="{StaticResource PreviewDarkBarBrush}" RadiusX="3" RadiusY="3" />
-                                                            <Rectangle Width="24" Height="6" HorizontalAlignment="Left" Fill="{StaticResource PreviewDarkBarBrush}" RadiusX="3" RadiusY="3" />
-                                                        </StackPanel>
-                                                    </Border>
-                                                </Grid>
-                                            </Border>
-                                            <TextBlock Style="{StaticResource TileLabelStyle}" Text="System" />
-                                        </StackPanel>
-                                    </GridViewItem>
-                                    <GridViewItem AutomationProperties.Name="Light">
-                                        <StackPanel>
-                                            <Border Background="{StaticResource PreviewLightSurfaceBrush}" Style="{StaticResource TilePreviewStyle}">
-                                                <StackPanel Margin="12,14,0,0" Spacing="6">
-                                                    <Rectangle Width="64" Height="6" HorizontalAlignment="Left" Fill="{StaticResource PreviewLightBarBrush}" RadiusX="3" RadiusY="3" />
-                                                    <Rectangle Width="44" Height="6" HorizontalAlignment="Left" Fill="{StaticResource PreviewLightBarBrush}" RadiusX="3" RadiusY="3" />
-                                                    <Rectangle Width="54" Height="6" HorizontalAlignment="Left" Fill="{StaticResource PreviewLightBarBrush}" RadiusX="3" RadiusY="3" />
-                                                </StackPanel>
-                                            </Border>
-                                            <TextBlock Style="{StaticResource TileLabelStyle}" Text="Light" />
-                                        </StackPanel>
-                                    </GridViewItem>
-                                    <GridViewItem AutomationProperties.Name="Dark">
-                                        <StackPanel>
-                                            <Border Background="{StaticResource PreviewDarkSurfaceBrush}" Style="{StaticResource TilePreviewStyle}">
-                                                <StackPanel Margin="12,14,0,0" Spacing="6">
-                                                    <Rectangle Width="64" Height="6" HorizontalAlignment="Left" Fill="{StaticResource PreviewDarkBarBrush}" RadiusX="3" RadiusY="3" />
-                                                    <Rectangle Width="44" Height="6" HorizontalAlignment="Left" Fill="{StaticResource PreviewDarkBarBrush}" RadiusX="3" RadiusY="3" />
-                                                    <Rectangle Width="54" Height="6" HorizontalAlignment="Left" Fill="{StaticResource PreviewDarkBarBrush}" RadiusX="3" RadiusY="3" />
-                                                </StackPanel>
-                                            </Border>
-                                            <TextBlock Style="{StaticResource TileLabelStyle}" Text="Dark" />
-                                        </StackPanel>
-                                    </GridViewItem>
-                                </GridView>
+                                <StackPanel Padding="0,12,0,4">
+                                    <TextBlock Style="{StaticResource RowTitleStyle}" Text="Theme" />
+                                    <TextBlock Style="{StaticResource RowDetailStyle}" Text="Match Windows, or lock to Light or Dark" />
+                                    <GridView x:Name="ThemePicker" AutomationProperties.Name="Theme" Style="{StaticResource TilePickerStyle}" ItemContainerStyle="{StaticResource TileItemStyle}" />
+                                </StackPanel>
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <StackPanel Padding="0,12,0,4">
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="Color" />
+                                        <TextBlock Grid.Column="1" Style="{StaticResource RowValueStyle}" Typography.NumeralAlignment="Tabular" Text="{x:Bind ViewModel.SeedColorName, Mode=OneWay}" />
+                                    </Grid>
+                                    <TextBlock Style="{StaticResource RowDetailStyle}" Text="FineTune builds its colors from your Windows accent, or from a color you pick" />
+                                    <GridView x:Name="SeedPicker" AutomationProperties.Name="Color" Style="{StaticResource TilePickerStyle}" ItemContainerStyle="{StaticResource TileItemStyle}" />
+                                </StackPanel>
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <Grid Style="{StaticResource RowGridStyle}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="Translucent background" />
+                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="Let the desktop tint the popup background (Mica). Off keeps a solid surface." />
+                                    </StackPanel>
+                                    <m3:M3Switch Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Translucent background" IsOn="{x:Bind ViewModel.TranslucentBackground, Mode=TwoWay}" />
+                                </Grid>
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <StackPanel Padding="0,12,0,4">
+                                    <TextBlock Style="{StaticResource RowTitleStyle}" Text="Popup Size" />
+                                    <TextBlock Style="{StaticResource RowDetailStyle}" Text="Smaller fits more on screen; larger leaves more breathing room." />
+                                    <GridView x:Name="PopupSizePicker" AutomationProperties.Name="Popup Size" Style="{StaticResource TilePickerStyle}" ItemContainerStyle="{StaticResource TileItemStyle}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </m3:M3Card>
 
-                                <Rectangle Style="{StaticResource RowSeparatorStyle}" />
-
+                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Notification Area" />
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" AutomationProperties.Name="Notification Area">
+                            <StackPanel Padding="0,12,0,12">
                                 <TextBlock Style="{StaticResource RowTitleStyle}" Text="Icon Style" />
-                                <TextBlock Style="{StaticResource RowDetailStyle}" Text="The FineTune icon in the notification area." />
-                                <toolkit:Segmented
-                                    Margin="0,10,0,0"
-                                    HorizontalAlignment="Stretch"
+                                <TextBlock Style="{StaticResource RowDetailStyle}" Text="How FineTune appears in the notification area" />
+                                <m3:M3SegmentedButtonGroup
+                                    Margin="0,12,0,0"
+                                    HorizontalAlignment="Left"
                                     AutomationProperties.Name="Icon Style"
                                     SelectedIndex="{x:Bind ViewModel.IconStyleIndex, Mode=TwoWay}">
-                                    <!-- Icon above a caption so all five segments fit the 720-DIP window without clipping. -->
-                                    <toolkit:SegmentedItem Padding="4,6" AutomationProperties.Name="Default" ToolTipService.ToolTip="FineTune logo">
-                                        <StackPanel HorizontalAlignment="Center" Spacing="4">
-                                            <FontIcon FontSize="16" Glyph="&#xE8D6;" />
-                                            <TextBlock HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Text="Default" />
-                                        </StackPanel>
-                                    </toolkit:SegmentedItem>
-                                    <toolkit:SegmentedItem Padding="4,6" AutomationProperties.Name="Speaker" ToolTipService.ToolTip="Follows the output volume and mute state">
-                                        <StackPanel HorizontalAlignment="Center" Spacing="4">
-                                            <FontIcon FontSize="16" Glyph="&#xE995;" />
-                                            <TextBlock HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Text="Speaker" />
-                                        </StackPanel>
-                                    </toolkit:SegmentedItem>
-                                    <toolkit:SegmentedItem Padding="4,6" AutomationProperties.Name="Device" ToolTipService.ToolTip="Shows the active output device">
-                                        <StackPanel HorizontalAlignment="Center" Spacing="4">
-                                            <FontIcon FontSize="16" Glyph="&#xE7F5;" />
-                                            <TextBlock HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Text="Device" />
-                                        </StackPanel>
-                                    </toolkit:SegmentedItem>
-                                    <toolkit:SegmentedItem Padding="4,6" AutomationProperties.Name="Waveform" ToolTipService.ToolTip="Waveform">
-                                        <StackPanel HorizontalAlignment="Center" Spacing="4">
-                                            <FontIcon FontSize="16" Glyph="&#xE9D9;" />
-                                            <TextBlock HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Text="Waveform" />
-                                        </StackPanel>
-                                    </toolkit:SegmentedItem>
-                                    <toolkit:SegmentedItem Padding="4,6" AutomationProperties.Name="Equalizer" ToolTipService.ToolTip="Equalizer">
-                                        <StackPanel HorizontalAlignment="Center" Spacing="4">
-                                            <FontIcon FontSize="16" Glyph="&#xE9E9;" />
-                                            <TextBlock HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Text="Equalizer" />
-                                        </StackPanel>
-                                    </toolkit:SegmentedItem>
-                                </toolkit:Segmented>
-
-                                <Rectangle Style="{StaticResource RowSeparatorStyle}" />
-
-                                <TextBlock Style="{StaticResource RowTitleStyle}" Text="Popup Size" />
-                                <GridView
-                                    x:Name="PopupSizePicker"
-                                    AutomationProperties.Name="Popup Size"
-                                    SelectedIndex="{x:Bind ViewModel.PopupSizeIndex, Mode=TwoWay}"
-                                    Style="{StaticResource TilePickerStyle}">
-                                    <!-- Previews are drawn to scale: width / 6.5, max height / 10 (470×560, 510×660, 560×760). -->
-                                    <GridViewItem AutomationProperties.Name="Compact">
-                                        <StackPanel>
-                                            <Border Style="{StaticResource TilePreviewStyle}" Height="88">
-                                                <Border Width="72" Height="56" VerticalAlignment="Center" HorizontalAlignment="Center"
-                                                        Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorSecondaryBrush}" BorderThickness="1" CornerRadius="4" Padding="5">
-                                                    <StackPanel Spacing="4">
-                                                        <Rectangle Height="5" Fill="{ThemeResource ControlStrongFillColorDefaultBrush}" RadiusX="2" RadiusY="2" />
-                                                        <Rectangle Height="5" Fill="{ThemeResource ControlStrongFillColorDisabledBrush}" RadiusX="2" RadiusY="2" />
-                                                        <Rectangle Height="5" Fill="{ThemeResource ControlStrongFillColorDisabledBrush}" RadiusX="2" RadiusY="2" />
-                                                    </StackPanel>
-                                                </Border>
-                                            </Border>
-                                            <TextBlock Style="{StaticResource TileLabelStyle}" Text="Compact" />
-                                        </StackPanel>
-                                    </GridViewItem>
-                                    <GridViewItem AutomationProperties.Name="Comfortable">
-                                        <StackPanel>
-                                            <Border Style="{StaticResource TilePreviewStyle}" Height="88">
-                                                <Border Width="78" Height="66" VerticalAlignment="Center" HorizontalAlignment="Center"
-                                                        Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorSecondaryBrush}" BorderThickness="1" CornerRadius="4" Padding="6">
-                                                    <StackPanel Spacing="5">
-                                                        <Rectangle Height="6" Fill="{ThemeResource ControlStrongFillColorDefaultBrush}" RadiusX="3" RadiusY="3" />
-                                                        <Rectangle Height="6" Fill="{ThemeResource ControlStrongFillColorDisabledBrush}" RadiusX="3" RadiusY="3" />
-                                                        <Rectangle Height="6" Fill="{ThemeResource ControlStrongFillColorDisabledBrush}" RadiusX="3" RadiusY="3" />
-                                                    </StackPanel>
-                                                </Border>
-                                            </Border>
-                                            <TextBlock Style="{StaticResource TileLabelStyle}" Text="Comfortable" />
-                                        </StackPanel>
-                                    </GridViewItem>
-                                    <GridViewItem AutomationProperties.Name="Spacious">
-                                        <StackPanel>
-                                            <Border Style="{StaticResource TilePreviewStyle}" Height="88">
-                                                <Border Width="86" Height="76" VerticalAlignment="Center" HorizontalAlignment="Center"
-                                                        Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorSecondaryBrush}" BorderThickness="1" CornerRadius="4" Padding="7">
-                                                    <StackPanel Spacing="6">
-                                                        <Rectangle Height="7" Fill="{ThemeResource ControlStrongFillColorDefaultBrush}" RadiusX="3" RadiusY="3" />
-                                                        <Rectangle Height="7" Fill="{ThemeResource ControlStrongFillColorDisabledBrush}" RadiusX="3" RadiusY="3" />
-                                                        <Rectangle Height="7" Fill="{ThemeResource ControlStrongFillColorDisabledBrush}" RadiusX="3" RadiusY="3" />
-                                                    </StackPanel>
-                                                </Border>
-                                            </Border>
-                                            <TextBlock Style="{StaticResource TileLabelStyle}" Text="Spacious" />
-                                        </StackPanel>
-                                    </GridViewItem>
-                                </GridView>
+                                    <m3:M3Segment Glyph="&#xE429;" Label="Default" />
+                                    <m3:M3Segment Glyph="&#xE050;" Label="Speaker" />
+                                    <m3:M3Segment Glyph="&#xF01F;" Label="Device" />
+                                    <m3:M3Segment Glyph="&#xE1B8;" Label="Waveform" />
+                                    <m3:M3Segment Glyph="&#xE01D;" Label="Equalizer" />
+                                </m3:M3SegmentedButtonGroup>
                             </StackPanel>
-                        </Border>
+                        </m3:M3Card>
 
-                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Reset" />
-                        <Border Style="{StaticResource SettingsCardStyle}">
-                            <Grid ColumnSpacing="12">
+                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Data" />
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" AutomationProperties.Name="Data">
+                            <Grid Style="{StaticResource RowGridStyle}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Style="{StaticResource RowTitleStyle}" Text="Reset All Settings" />
-                                    <TextBlock Style="{StaticResource RowDetailStyle}" Text="Restores app volumes, routing, EQ, device priorities, AutoEQ, shortcuts and preferences to their defaults." />
+                                    <TextBlock Style="{StaticResource RowDetailStyle}" Text="Clear all volumes, EQ, and device routings" />
                                 </StackPanel>
-                                <Button
+                                <m3:M3Button
                                     x:Name="ResetButton"
                                     Grid.Column="1"
                                     VerticalAlignment="Center"
-                                    Click="OnResetClick"
-                                    Content="Reset All Settings…">
-                                    <Button.Resources>
-                                        <!-- Destructive button (lightweight styling keeps hover / pressed states red). -->
-                                        <SolidColorBrush x:Key="ButtonBackground" Color="#FFC42B1C" />
-                                        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#FFD13A2B" />
-                                        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#FFA8261A" />
-                                        <SolidColorBrush x:Key="ButtonForeground" Color="White" />
-                                        <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="White" />
-                                        <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#E6FFFFFF" />
-                                        <SolidColorBrush x:Key="ButtonBorderBrush" Color="#33000000" />
-                                        <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#33000000" />
-                                        <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#33000000" />
-                                    </Button.Resources>
-                                </Button>
+                                    Variant="Outlined"
+                                    Glyph="&#xF053;"
+                                    Text="Reset"
+                                    AutomationProperties.Name="Reset all settings"
+                                    Click="OnResetClick" />
                             </Grid>
-                        </Border>
+                        </m3:M3Card>
                     </StackPanel>
                 </ScrollViewer>
 
                 <!-- ============================================================ Audio -->
-                <ScrollViewer x:Name="AudioPage" Grid.Row="1" Padding="24,16,24,24" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-                    <StackPanel>
+                <ScrollViewer x:Name="AudioPage" Grid.Row="1" Padding="24,20,24,24" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel x:Name="AudioContent">
                         <TextBlock Style="{StaticResource PageTitleStyle}" Text="Audio" />
 
-                        <Border Margin="0,12,0,0" Style="{StaticResource SettingsCardStyle}">
+                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Volume" />
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" AutomationProperties.Name="Volume">
                             <StackPanel>
-                                <Grid>
+                                <StackPanel Padding="0,12,0,4">
+                                    <TextBlock Style="{StaticResource RowTitleStyle}" Text="Default Volume" />
+                                    <TextBlock Style="{StaticResource RowDetailStyle}" Text="Initial volume for new apps" />
+                                    <Grid Margin="0,4,0,0" ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <m3:M3Slider
+                                            Style="{StaticResource M3VolumeSliderStyle}"
+                                            Minimum="10"
+                                            Maximum="100"
+                                            StepFrequency="1"
+                                            AutomationProperties.Name="Default Volume"
+                                            Value="{x:Bind ViewModel.DefaultNewAppVolumePercent, Mode=TwoWay}" />
+                                        <components:EditablePercentage
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            Minimum="10"
+                                            Maximum="100"
+                                            AutomationProperties.Name="Default Volume percentage"
+                                            Percent="{x:Bind ViewModel.DefaultNewAppVolumeInt, Mode=OneWay}"
+                                            PercentCommitted="OnDefaultVolumeCommitted" />
+                                    </Grid>
+                                </StackPanel>
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <Grid Style="{StaticResource RowGridStyle}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel>
-                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="Default Volume" />
-                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="Starting volume for apps FineTune has not seen before." />
-                                    </StackPanel>
-                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.DefaultNewAppVolumeText, Mode=OneWay}" />
-                                </Grid>
-                                <Slider
-                                    Margin="0,4,0,0"
-                                    AutomationProperties.Name="Default Volume"
-                                    Maximum="100"
-                                    Minimum="10"
-                                    StepFrequency="1"
-                                    SmallChange="1"
-                                    LargeChange="10"
-                                    Value="{x:Bind ViewModel.DefaultNewAppVolumePercent, Mode=TwoWay}" />
-
-                                <Rectangle Style="{StaticResource RowSeparatorStyle}" />
-
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center">
+                                    <StackPanel VerticalAlignment="Center" ToolTipService.ToolTip="Keeps bass and treble balanced at low volumes (ISO 226) and evens out loudness between apps (BS.1770).">
                                         <TextBlock Style="{StaticResource RowTitleStyle}" Text="Loudness Compensation" />
-                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="Keeps bass and treble balanced at low volumes (ISO 226) and evens out loudness between apps (BS.1770)." />
-                                        <TextBlock Style="{StaticResource RowDetailStyle}" Foreground="{ThemeResource SystemFillColorCautionBrush}" Text="Requires the Full DSP engine (FineTune Audio Sink)." Visibility="{x:Bind ViewModel.IsDriverlessMode, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="Boost low frequencies at low volume" />
+                                        <TextBlock Style="{StaticResource RowDetailStyle}" Foreground="{ThemeResource M3Error}" Text="Requires the Full DSP engine (FineTune Audio Sink)." Visibility="{x:Bind ViewModel.IsDriverlessMode, Mode=OneWay}" />
                                     </StackPanel>
-                                    <ToggleSwitch Grid.Column="1" AutomationProperties.Name="Loudness Compensation" IsOn="{x:Bind ViewModel.LoudnessEnabled, Mode=TwoWay}" Style="{StaticResource CompactToggleStyle}" />
+                                    <m3:M3Switch Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Loudness Compensation" IsOn="{x:Bind ViewModel.LoudnessEnabled, Mode=TwoWay}" />
                                 </Grid>
+                            </StackPanel>
+                        </m3:M3Card>
 
-                                <Rectangle Style="{StaticResource RowSeparatorStyle}" />
-
-                                <Grid>
+                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Devices" />
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" AutomationProperties.Name="Devices">
+                            <StackPanel>
+                                <Grid Style="{StaticResource RowGridStyle}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -439,215 +326,308 @@
                                         <TextBlock Style="{StaticResource RowTitleStyle}" Text="Lock Input Device" />
                                         <TextBlock Style="{StaticResource RowDetailStyle}" Text="{x:Bind ViewModel.LockInputDeviceDetail, Mode=OneWay}" />
                                     </StackPanel>
-                                    <ToggleSwitch Grid.Column="1" AutomationProperties.Name="Lock Input Device" IsOn="{x:Bind ViewModel.LockInputDevice, Mode=TwoWay}" Style="{StaticResource CompactToggleStyle}" />
+                                    <m3:M3Switch Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Lock Input Device" IsOn="{x:Bind ViewModel.LockInputDevice, Mode=TwoWay}" />
                                 </Grid>
-                            </StackPanel>
-                        </Border>
-
-                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="System Sounds" />
-                        <Border Style="{StaticResource SettingsCardStyle}">
-                            <StackPanel>
-                                <Grid ColumnSpacing="12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel>
-                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="System Sounds Device" />
-                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="{x:Bind ViewModel.SystemSoundsDetail}" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                        <FontIcon FontSize="14" Glyph="&#xE7F5;" />
-                                        <TextBlock MaxWidth="180" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind ViewModel.SystemSoundsDeviceName, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-                                </Grid>
-
-                                <Rectangle Style="{StaticResource RowSeparatorStyle}" />
-
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel>
-                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="Alert Volume" />
-                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="Volume of Windows alerts and notification sounds (same as “System Sounds” in the Volume Mixer)." />
-                                    </StackPanel>
-                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.AlertVolumeText, Mode=OneWay}" />
-                                </Grid>
-                                <Slider
-                                    Margin="0,4,0,0"
-                                    AutomationProperties.Name="Alert Volume"
-                                    Maximum="100"
-                                    Minimum="0"
-                                    StepFrequency="1"
-                                    SmallChange="1"
-                                    LargeChange="10"
-                                    Value="{x:Bind ViewModel.AlertVolumePercent, Mode=TwoWay}" />
-                            </StackPanel>
-                        </Border>
-
-                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Audio Engine" />
-                        <Border Style="{StaticResource SettingsCardStyle}">
-                            <StackPanel Spacing="10">
-                                <Grid ColumnSpacing="12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <FontIcon x:Name="SinkStatusIcon" FontSize="20" Glyph="&#xE946;" VerticalAlignment="Top" Margin="0,2,0,0" />
-                                    <StackPanel Grid.Column="1">
-                                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.SinkStatusTitle, Mode=OneWay}" TextWrapping="Wrap" />
-                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="{x:Bind ViewModel.SinkStatusDetail, Mode=OneWay}" />
-                                    </StackPanel>
-                                </Grid>
-
-                                <!-- One-click installer: only in Driverless mode (spec §6 Audio tab). -->
-                                <Button
-                                    Command="{x:Bind ViewModel.InstallVirtualSinkCommand}"
-                                    IsEnabled="{x:Bind ViewModel.CanInstallSink, Mode=OneWay}"
-                                    Style="{StaticResource AccentButtonStyle}"
-                                    Visibility="{x:Bind ViewModel.IsDriverlessMode, Mode=OneWay}">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon FontSize="14" Glyph="&#xEA18;" />
-                                        <TextBlock Text="Enable Full DSP Engine (Install Virtual Audio Sink)" />
-                                    </StackPanel>
-                                </Button>
-
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <ProgressRing
-                                        Width="20"
-                                        Height="20"
-                                        IsActive="{x:Bind ViewModel.IsSinkOperationRunning, Mode=OneWay}"
-                                        Visibility="{x:Bind ViewModel.IsSinkOperationRunning, Mode=OneWay}" />
-                                    <Button
-                                        Click="OnLocateSinkSetupClick"
-                                        Content="Locate setup…"
-                                        ToolTipService.ToolTip="Choose FineTuneSinkSetup.exe from the extracted FineTune Virtual Sink package"
-                                        Visibility="{x:Bind ViewModel.IsSinkSetupMissing, Mode=OneWay}" />
-                                    <HyperlinkButton
-                                        Click="OnOpenReleasesClick"
-                                        Content="Get the driver package"
-                                        Visibility="{x:Bind ViewModel.IsSinkSetupMissing, Mode=OneWay}" />
-                                    <Button
-                                        Command="{x:Bind ViewModel.UninstallVirtualSinkCommand}"
-                                        Content="Remove Virtual Audio Sink"
-                                        IsEnabled="{x:Bind ViewModel.CanUninstallSink, Mode=OneWay}"
-                                        Visibility="{x:Bind ViewModel.IsVirtualSinkInstalled, Mode=OneWay}" />
-                                </StackPanel>
-
-                                <TextBlock
-                                    Style="{StaticResource RowDetailStyle}"
-                                    Text="{x:Bind ViewModel.SinkOperationMessage, Mode=OneWay}"
-                                    Visibility="{x:Bind ViewModel.HasSinkOperationMessage, Mode=OneWay}" />
-                                <TextBlock Style="{StaticResource RowDetailStyle}" Text="Installing or removing the driver asks for administrator permission." />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </ScrollViewer>
-
-                <!-- ============================================================ Shortcuts -->
-                <ScrollViewer x:Name="ShortcutsPage" Grid.Row="1" Padding="24,16,24,24" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource PageTitleStyle}" Text="Shortcuts" />
-
-                        <Border Margin="0,12,0,0" Style="{StaticResource SettingsCardStyle}">
-                            <StackPanel>
-                                <Grid ColumnSpacing="12">
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <Grid Style="{StaticResource RowGridStyle}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="Volume Step" />
-                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="Used by media keys, hotkeys and the popup’s ← / → keys (Shift doubles it)." />
+                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="System Sounds" />
+                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="{x:Bind ViewModel.SystemSoundsDetail}" />
                                     </StackPanel>
-                                    <ComboBox
+                                    <!-- Read-only device "trigger": Windows always plays system sounds on the default output. -->
+                                    <Border
                                         Grid.Column="1"
-                                        MinWidth="170"
+                                        Width="180"
+                                        Height="40"
+                                        Padding="12,0,16,0"
                                         VerticalAlignment="Center"
-                                        AutomationProperties.Name="Volume Step"
-                                        ItemsSource="{x:Bind ViewModel.VolumeSteps}"
-                                        SelectedIndex="{x:Bind ViewModel.VolumeStepIndex, Mode=TwoWay}" />
+                                        BorderBrush="{ThemeResource M3OutlineVariant}"
+                                        BorderThickness="1"
+                                        CornerRadius="20"
+                                        ToolTipService.ToolTip="{x:Bind ViewModel.SystemSoundsTooltip}"
+                                        AutomationProperties.Name="System sounds device"
+                                        AutomationProperties.HelpText="{x:Bind ViewModel.SystemSoundsTooltip}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <m3:MaterialIcon Glyph="&#xE32D;" Size="18" Foreground="{ThemeResource M3OnSurfaceVariant}" />
+                                            <TextBlock MaxWidth="128" Style="{StaticResource M3LabelLarge}" Foreground="{ThemeResource M3OnSurfaceVariant}" Text="{x:Bind ViewModel.SystemSoundsDeviceName, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <StackPanel Padding="0,12,0,4">
+                                    <TextBlock Style="{StaticResource RowTitleStyle}" Text="Alert Volume" />
+                                    <TextBlock Style="{StaticResource RowDetailStyle}" Text="Volume for alerts and notifications" />
+                                    <Grid Margin="0,4,0,0" ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <m3:M3Slider
+                                            Style="{StaticResource M3VolumeSliderStyle}"
+                                            Minimum="0"
+                                            Maximum="100"
+                                            StepFrequency="1"
+                                            AutomationProperties.Name="Alert Volume"
+                                            Value="{x:Bind ViewModel.AlertVolumePercent, Mode=TwoWay}" />
+                                        <components:EditablePercentage
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            Minimum="0"
+                                            Maximum="100"
+                                            AutomationProperties.Name="Alert Volume percentage"
+                                            Percent="{x:Bind ViewModel.AlertVolumeInt, Mode=OneWay}"
+                                            PercentCommitted="OnAlertVolumeCommitted" />
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </m3:M3Card>
+
+                        <TextBlock x:Name="SleepTimerHeader" Style="{StaticResource SectionHeaderStyle}" Text="Sleep Timer" />
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" AutomationProperties.Name="Sleep Timer">
+                            <StackPanel>
+                                <StackPanel Padding="0,12,0,12">
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="Default duration" />
+                                        <TextBlock Grid.Column="1" Style="{StaticResource RowValueStyle}" Typography.NumeralAlignment="Tabular" Text="{x:Bind ViewModel.SleepDefaultText, Mode=OneWay}" />
+                                    </Grid>
+                                    <TextBlock Style="{StaticResource RowDetailStyle}" Text="Highlighted in the popup's sleep timer menu" />
+                                    <m3:M3SegmentedButtonGroup
+                                        Margin="0,12,0,0"
+                                        HorizontalAlignment="Left"
+                                        AutomationProperties.Name="Default sleep timer duration"
+                                        SelectedIndex="{x:Bind ViewModel.SleepDefaultMinutesIndex, Mode=TwoWay}">
+                                        <m3:M3Segment Text="15 min" />
+                                        <m3:M3Segment Text="30 min" />
+                                        <m3:M3Segment Text="45 min" />
+                                        <m3:M3Segment Text="1 h" />
+                                        <m3:M3Segment Text="1 h 30" Label="1 hour 30 minutes" />
+                                    </m3:M3SegmentedButtonGroup>
+                                </StackPanel>
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <StackPanel Padding="0,12,0,4">
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="Fade out" />
+                                        <TextBlock Grid.Column="1" Style="{StaticResource RowValueStyle}" Typography.NumeralAlignment="Tabular" Text="{x:Bind ViewModel.SleepFadeText, Mode=OneWay}" />
+                                    </Grid>
+                                    <TextBlock Style="{StaticResource RowDetailStyle}" Text="How long FineTune fades every app to silence before the timer ends" />
+                                    <m3:M3Slider
+                                        x:Name="SleepFadeSlider"
+                                        Margin="0,4,0,0"
+                                        Minimum="5"
+                                        Maximum="300"
+                                        StepFrequency="5"
+                                        SmallChange="5"
+                                        LargeChange="30"
+                                        ShowStops="False"
+                                        AutomationProperties.Name="Sleep timer fade out"
+                                        Value="{x:Bind ViewModel.SleepFadeSeconds, Mode=TwoWay}" />
+                                </StackPanel>
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <Grid Style="{StaticResource RowGridStyle}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="Mute when the timer ends" />
+                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="Mutes the default output so you can see — and undo — what happened" />
+                                    </StackPanel>
+                                    <m3:M3Switch Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Mute when the timer ends" IsOn="{x:Bind ViewModel.SleepMuteOnExpiry, Mode=TwoWay}" />
+                                </Grid>
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <Grid Style="{StaticResource RowGridStyle}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <m3:MaterialIcon Glyph="&#xEA46;" Size="20" Foreground="{ThemeResource M3OnSurfaceVariant}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Style="{StaticResource RowDetailStyle}" VerticalAlignment="Center" Margin="0" Text="{x:Bind ViewModel.SleepTimerStatusText, Mode=OneWay}" AutomationProperties.LiveSetting="Polite" />
+                                    <m3:M3Button
+                                        Grid.Column="2"
+                                        VerticalAlignment="Center"
+                                        Variant="Tonal"
+                                        Glyph="&#xE426;"
+                                        Text="Cancel timer"
+                                        Command="{x:Bind ViewModel.CancelSleepTimerCommand}"
+                                        Visibility="{x:Bind ViewModel.IsSleepTimerActive, Mode=OneWay}" />
                                 </Grid>
                             </StackPanel>
-                        </Border>
+                        </m3:M3Card>
+
+                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Audio Engine" />
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" AutomationProperties.Name="Audio Engine">
+                            <StackPanel Padding="0,12,0,12" Spacing="12">
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <m3:MaterialIcon x:Name="SinkStatusIcon" Glyph="&#xE88E;" Size="24" Fill="True" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Style="{StaticResource M3TitleMedium}" Foreground="{ThemeResource M3OnSurface}" Text="{x:Bind ViewModel.SinkStatusTitle, Mode=OneWay}" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="{x:Bind ViewModel.SinkStatusDetail, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- One-click installer: only in Driverless mode (spec §6 Audio tab). -->
+                                <m3:M3Button
+                                    HorizontalAlignment="Left"
+                                    Variant="Filled"
+                                    Glyph="&#xEA0B;"
+                                    Text="Enable Full DSP Engine (Install Virtual Audio Sink)"
+                                    Command="{x:Bind ViewModel.InstallVirtualSinkCommand}"
+                                    IsEnabled="{x:Bind ViewModel.CanInstallSink, Mode=OneWay}"
+                                    Visibility="{x:Bind ViewModel.IsDriverlessMode, Mode=OneWay}" />
+
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <m3:M3LoadingIndicator
+                                        IndicatorSize="32"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="Working"
+                                        IsActive="{x:Bind ViewModel.IsSinkOperationRunning, Mode=OneWay}" />
+                                    <m3:M3Button
+                                        Variant="Outlined"
+                                        Glyph="&#xE2C8;"
+                                        Text="Locate setup…"
+                                        ToolTipService.ToolTip="Choose FineTuneSinkSetup.exe from the extracted FineTune Virtual Sink package"
+                                        Visibility="{x:Bind ViewModel.IsSinkSetupMissing, Mode=OneWay}"
+                                        Click="OnLocateSinkSetupClick" />
+                                    <m3:M3Button
+                                        Variant="Text"
+                                        Glyph="&#xE89E;"
+                                        Text="Get the driver package"
+                                        Visibility="{x:Bind ViewModel.IsSinkSetupMissing, Mode=OneWay}"
+                                        Click="OnOpenReleasesClick" />
+                                </StackPanel>
+
+                                <!-- Own line: with "Locate setup…" + "Get the driver package" also visible (sink installed, setup
+                                     exe not found) the three buttons need ~620 DIP and were clipped in the 560 DIP card. -->
+                                <m3:M3Button
+                                    HorizontalAlignment="Left"
+                                    Variant="Outlined"
+                                    Glyph="&#xE872;"
+                                    Text="Remove Virtual Audio Sink"
+                                    Command="{x:Bind ViewModel.UninstallVirtualSinkCommand}"
+                                    IsEnabled="{x:Bind ViewModel.CanUninstallSink, Mode=OneWay}"
+                                    Visibility="{x:Bind ViewModel.IsVirtualSinkInstalled, Mode=OneWay}" />
+
+                                <TextBlock
+                                    Style="{StaticResource RowDetailStyle}"
+                                    Text="{x:Bind ViewModel.SinkOperationMessage, Mode=OneWay}"
+                                    Visibility="{x:Bind ViewModel.HasSinkOperationMessage, Mode=OneWay}"
+                                    AutomationProperties.LiveSetting="Polite" />
+                                <TextBlock Style="{StaticResource RowDetailStyle}" Text="Installing or removing the driver asks for administrator permission." />
+                            </StackPanel>
+                        </m3:M3Card>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ============================================================ Shortcuts -->
+                <ScrollViewer x:Name="ShortcutsPage" Grid.Row="1" Padding="24,20,24,24" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel x:Name="ShortcutsContent">
+                        <TextBlock Style="{StaticResource PageTitleStyle}" Text="Shortcuts" />
+
+                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Volume" />
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" AutomationProperties.Name="Volume">
+                            <Grid Style="{StaticResource RowGridStyle}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitleStyle}" Text="Volume Step" />
+                                    <TextBlock Style="{StaticResource RowDetailStyle}" Text="How much each keypress changes the volume. Applies to media keys, configured hotkeys, and arrow-key nav in the popup." />
+                                </StackPanel>
+                                <m3:M3Button
+                                    x:Name="VolumeStepButton"
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Variant="Outlined"
+                                    Glyph="&#xE5CF;"
+                                    Text="{x:Bind ViewModel.VolumeStepText, Mode=OneWay}"
+                                    AutomationProperties.Name="Volume Step"
+                                    Click="OnVolumeStepClick" />
+                            </Grid>
+                        </m3:M3Card>
 
                         <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Media Keys" />
-                        <Border Style="{StaticResource SettingsCardStyle}">
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" AutomationProperties.Name="Media Keys">
                             <StackPanel>
-                                <Grid>
+                                <Grid Style="{StaticResource RowGridStyle}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Style="{StaticResource RowTitleStyle}" Text="Media Keys Control" />
-                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="Volume Up, Down and Mute keys control FineTune and show the FineTune volume HUD instead of the Windows one." />
-                                        <StackPanel Margin="0,6,0,0" Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="Use the volume keys to control FineTune" />
+                                        <StackPanel Margin="0,6,0,0" Orientation="Horizontal" Spacing="8">
                                             <Ellipse x:Name="MediaKeyStatusDot" Width="8" Height="8" VerticalAlignment="Center" />
-                                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind ViewModel.MediaKeyStatusText, Mode=OneWay}" VerticalAlignment="Center" />
+                                            <TextBlock Style="{StaticResource M3BodySmall}" Foreground="{ThemeResource M3OnSurfaceVariant}" Text="{x:Bind ViewModel.MediaKeyStatusText, Mode=OneWay}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
                                         </StackPanel>
                                     </StackPanel>
-                                    <ToggleSwitch Grid.Column="1" AutomationProperties.Name="Media Keys Control" IsOn="{x:Bind ViewModel.MediaKeyControlEnabled, Mode=TwoWay}" Style="{StaticResource CompactToggleStyle}" />
+                                    <m3:M3Switch Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Media Keys Control" IsOn="{x:Bind ViewModel.MediaKeyControlEnabled, Mode=TwoWay}" />
                                 </Grid>
 
-                                <Rectangle Style="{StaticResource RowSeparatorStyle}" />
+                                <!-- Upstream MediaKeyOfflineCard: the keyboard hook is not installed. -->
+                                <Border
+                                    Margin="0,4,0,12"
+                                    Padding="16,12,12,12"
+                                    Background="{ThemeResource M3ErrorContainer}"
+                                    CornerRadius="{StaticResource M3ShapeLarge}"
+                                    Visibility="{x:Bind ViewModel.IsMediaKeyOffline, Mode=OneWay}"
+                                    AutomationProperties.Name="Media keys offline. Retry to reinstall the keyboard hook.">
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <m3:MaterialIcon Glyph="&#xE000;" Size="20" Fill="True" Foreground="{ThemeResource M3OnErrorContainer}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Style="{StaticResource M3TitleSmall}" Foreground="{ThemeResource M3OnErrorContainer}" Text="Media keys offline" />
+                                            <TextBlock Style="{StaticResource M3BodySmall}" Foreground="{ThemeResource M3OnErrorContainer}" TextWrapping="Wrap" Text="Windows removed FineTune's keyboard hook — usually after sleep/wake or when the app stopped responding. Retry to reinstall it." />
+                                        </StackPanel>
+                                        <m3:M3Button
+                                            Grid.Column="2"
+                                            VerticalAlignment="Center"
+                                            Variant="Tonal"
+                                            Glyph="&#xE5D5;"
+                                            Text="Retry"
+                                            ToolTipService.ToolTip="Reinstalls the media-key keyboard hook."
+                                            Command="{x:Bind ViewModel.RetryMediaKeysCommand}" />
+                                    </Grid>
+                                </Border>
 
-                                <TextBlock Style="{StaticResource RowTitleStyle}" Text="HUD Style" />
-                                <GridView
-                                    x:Name="HudStylePicker"
-                                    AutomationProperties.Name="HUD Style"
-                                    SelectedIndex="{x:Bind ViewModel.HudStyleIndex, Mode=TwoWay}"
-                                    Style="{StaticResource TilePickerStyle}">
-                                    <!-- Tahoe: 300 × 72, radius 22 (drawn at 0.4×). -->
-                                    <GridViewItem AutomationProperties.Name="Tahoe">
-                                        <StackPanel>
-                                            <Border Width="160" Height="88" Style="{StaticResource TilePreviewStyle}">
-                                                <Border Width="120" Height="29" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                        Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorSecondaryBrush}" BorderThickness="1" CornerRadius="9" Padding="8,0">
-                                                    <Grid ColumnSpacing="5" VerticalAlignment="Center">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="Auto" />
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="Auto" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <FontIcon FontSize="9" Glyph="&#xE995;" />
-                                                        <Grid Grid.Column="1" Height="3" VerticalAlignment="Center">
-                                                            <Rectangle Fill="{ThemeResource ControlStrongFillColorDisabledBrush}" RadiusX="1.5" RadiusY="1.5" />
-                                                            <Rectangle Width="44" HorizontalAlignment="Left" Fill="{ThemeResource AccentFillColorDefaultBrush}" RadiusX="1.5" RadiusY="1.5" />
-                                                        </Grid>
-                                                        <TextBlock Grid.Column="2" FontSize="8" Text="62%" VerticalAlignment="Center" />
-                                                    </Grid>
-                                                </Border>
-                                            </Border>
-                                            <TextBlock Style="{StaticResource TileLabelStyle}" Text="Tahoe" />
-                                        </StackPanel>
-                                    </GridViewItem>
-                                    <!-- Classic: 200 × 200, radius 16, 16 segments (drawn at 0.36×). -->
-                                    <GridViewItem AutomationProperties.Name="Classic">
-                                        <StackPanel>
-                                            <Border Width="160" Height="88" Style="{StaticResource TilePreviewStyle}">
-                                                <Border Width="72" Height="72" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                        Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorSecondaryBrush}" BorderThickness="1" CornerRadius="6">
-                                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
-                                                        <FontIcon FontSize="28" Glyph="&#xE995;" />
-                                                        <StackPanel x:Name="ClassicPreviewSegments" Orientation="Horizontal" Spacing="0.7" />
-                                                    </StackPanel>
-                                                </Border>
-                                            </Border>
-                                            <TextBlock Style="{StaticResource TileLabelStyle}" Text="Classic" />
-                                        </StackPanel>
-                                    </GridViewItem>
-                                </GridView>
+                                <StackPanel x:Name="HudStyleRow" Visibility="{x:Bind ViewModel.IsHudStyleVisible, Mode=OneWay}">
+                                    <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                    <StackPanel Padding="0,12,0,4">
+                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="HUD Style" />
+                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="How the volume indicator appears" />
+                                        <GridView x:Name="HudStylePicker" AutomationProperties.Name="HUD Style" Style="{StaticResource TilePickerStyle}" ItemContainerStyle="{StaticResource TileItemStyle}" />
+                                    </StackPanel>
+                                </StackPanel>
                             </StackPanel>
-                        </Border>
+                        </m3:M3Card>
 
                         <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Hotkeys" />
-                        <Border Style="{StaticResource SettingsCardStyle}">
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" AutomationProperties.Name="Hotkeys">
                             <StackPanel>
                                 <!-- Toggle FineTune Popup -->
-                                <Grid ColumnSpacing="12">
+                                <Grid Style="{StaticResource RowGridStyle}" ToolTipService.ToolTip="{x:Bind ViewModel.TogglePopupHotkey.Hint}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -655,23 +635,24 @@
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Style="{StaticResource RowTitleStyle}" Text="{x:Bind ViewModel.TogglePopupHotkey.Title}" />
                                         <TextBlock Style="{StaticResource RowDetailStyle}" Text="{x:Bind ViewModel.TogglePopupHotkey.Subtitle}" />
+                                        <TextBlock
+                                            x:Name="TogglePopupStatus"
+                                            Style="{StaticResource RowDetailStyle}"
+                                            Text="{x:Bind ViewModel.TogglePopupHotkey.StatusText, Mode=OneWay}"
+                                            Visibility="{x:Bind ViewModel.TogglePopupHotkey.HasStatus, Mode=OneWay}"
+                                            AutomationProperties.LiveSetting="Polite" />
                                     </StackPanel>
                                     <components:HotkeyRecorder
                                         x:Name="TogglePopupRecorder"
                                         Grid.Column="1"
+                                        VerticalAlignment="Center"
                                         AccessibleName="Toggle FineTune Popup shortcut"
                                         Shortcut="{x:Bind ViewModel.TogglePopupHotkey.Binding, Mode=OneWay}" />
                                 </Grid>
-                                <TextBlock
-                                    x:Name="TogglePopupStatus"
-                                    Style="{StaticResource RowDetailStyle}"
-                                    Text="{x:Bind ViewModel.TogglePopupHotkey.StatusText, Mode=OneWay}"
-                                    Visibility="{x:Bind ViewModel.TogglePopupHotkey.HasStatus, Mode=OneWay}" />
-
-                                <Rectangle Style="{StaticResource RowSeparatorStyle}" />
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
 
                                 <!-- App Volume Up -->
-                                <Grid ColumnSpacing="12">
+                                <Grid Style="{StaticResource RowGridStyle}" ToolTipService.ToolTip="{x:Bind ViewModel.AppVolumeUpHotkey.Hint}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -679,23 +660,24 @@
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Style="{StaticResource RowTitleStyle}" Text="{x:Bind ViewModel.AppVolumeUpHotkey.Title}" />
                                         <TextBlock Style="{StaticResource RowDetailStyle}" Text="{x:Bind ViewModel.AppVolumeUpHotkey.Subtitle}" />
+                                        <TextBlock
+                                            x:Name="AppVolumeUpStatus"
+                                            Style="{StaticResource RowDetailStyle}"
+                                            Text="{x:Bind ViewModel.AppVolumeUpHotkey.StatusText, Mode=OneWay}"
+                                            Visibility="{x:Bind ViewModel.AppVolumeUpHotkey.HasStatus, Mode=OneWay}"
+                                            AutomationProperties.LiveSetting="Polite" />
                                     </StackPanel>
                                     <components:HotkeyRecorder
                                         x:Name="AppVolumeUpRecorder"
                                         Grid.Column="1"
+                                        VerticalAlignment="Center"
                                         AccessibleName="App Volume Up shortcut"
                                         Shortcut="{x:Bind ViewModel.AppVolumeUpHotkey.Binding, Mode=OneWay}" />
                                 </Grid>
-                                <TextBlock
-                                    x:Name="AppVolumeUpStatus"
-                                    Style="{StaticResource RowDetailStyle}"
-                                    Text="{x:Bind ViewModel.AppVolumeUpHotkey.StatusText, Mode=OneWay}"
-                                    Visibility="{x:Bind ViewModel.AppVolumeUpHotkey.HasStatus, Mode=OneWay}" />
-
-                                <Rectangle Style="{StaticResource RowSeparatorStyle}" />
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
 
                                 <!-- App Volume Down -->
-                                <Grid ColumnSpacing="12">
+                                <Grid Style="{StaticResource RowGridStyle}" ToolTipService.ToolTip="{x:Bind ViewModel.AppVolumeDownHotkey.Hint}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -703,23 +685,24 @@
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Style="{StaticResource RowTitleStyle}" Text="{x:Bind ViewModel.AppVolumeDownHotkey.Title}" />
                                         <TextBlock Style="{StaticResource RowDetailStyle}" Text="{x:Bind ViewModel.AppVolumeDownHotkey.Subtitle}" />
+                                        <TextBlock
+                                            x:Name="AppVolumeDownStatus"
+                                            Style="{StaticResource RowDetailStyle}"
+                                            Text="{x:Bind ViewModel.AppVolumeDownHotkey.StatusText, Mode=OneWay}"
+                                            Visibility="{x:Bind ViewModel.AppVolumeDownHotkey.HasStatus, Mode=OneWay}"
+                                            AutomationProperties.LiveSetting="Polite" />
                                     </StackPanel>
                                     <components:HotkeyRecorder
                                         x:Name="AppVolumeDownRecorder"
                                         Grid.Column="1"
+                                        VerticalAlignment="Center"
                                         AccessibleName="App Volume Down shortcut"
                                         Shortcut="{x:Bind ViewModel.AppVolumeDownHotkey.Binding, Mode=OneWay}" />
                                 </Grid>
-                                <TextBlock
-                                    x:Name="AppVolumeDownStatus"
-                                    Style="{StaticResource RowDetailStyle}"
-                                    Text="{x:Bind ViewModel.AppVolumeDownHotkey.StatusText, Mode=OneWay}"
-                                    Visibility="{x:Bind ViewModel.AppVolumeDownHotkey.HasStatus, Mode=OneWay}" />
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
 
-                                <Rectangle Style="{StaticResource RowSeparatorStyle}" />
-
-                                <!-- App Mute Toggle -->
-                                <Grid ColumnSpacing="12">
+                                <!-- App Mute -->
+                                <Grid Style="{StaticResource RowGridStyle}" ToolTipService.ToolTip="{x:Bind ViewModel.AppMuteToggleHotkey.Hint}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -727,147 +710,457 @@
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Style="{StaticResource RowTitleStyle}" Text="{x:Bind ViewModel.AppMuteToggleHotkey.Title}" />
                                         <TextBlock Style="{StaticResource RowDetailStyle}" Text="{x:Bind ViewModel.AppMuteToggleHotkey.Subtitle}" />
+                                        <TextBlock
+                                            x:Name="AppMuteToggleStatus"
+                                            Style="{StaticResource RowDetailStyle}"
+                                            Text="{x:Bind ViewModel.AppMuteToggleHotkey.StatusText, Mode=OneWay}"
+                                            Visibility="{x:Bind ViewModel.AppMuteToggleHotkey.HasStatus, Mode=OneWay}"
+                                            AutomationProperties.LiveSetting="Polite" />
                                     </StackPanel>
                                     <components:HotkeyRecorder
                                         x:Name="AppMuteToggleRecorder"
                                         Grid.Column="1"
-                                        AccessibleName="App Mute Toggle shortcut"
+                                        VerticalAlignment="Center"
+                                        AccessibleName="App Mute shortcut"
                                         Shortcut="{x:Bind ViewModel.AppMuteToggleHotkey.Binding, Mode=OneWay}" />
                                 </Grid>
-                                <TextBlock
-                                    x:Name="AppMuteToggleStatus"
-                                    Style="{StaticResource RowDetailStyle}"
-                                    Text="{x:Bind ViewModel.AppMuteToggleHotkey.StatusText, Mode=OneWay}"
-                                    Visibility="{x:Bind ViewModel.AppMuteToggleHotkey.HasStatus, Mode=OneWay}" />
                             </StackPanel>
-                        </Border>
-                        <TextBlock Margin="2,8,0,0" Style="{StaticResource RowDetailStyle}" Text="App shortcuts control the app that is playing audio in the window you are using, or the app you controlled last." />
+                        </m3:M3Card>
+                        <TextBlock Margin="16,8,0,0" Style="{StaticResource RowDetailStyle}" Text="App shortcuts control the app that is playing audio in the window you are using, or the app you controlled last." />
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ============================================================ Scenes -->
+                <ScrollViewer x:Name="ScenesPage" Grid.Row="1" Padding="24,20,24,24" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel x:Name="ScenesContent">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource PageTitleStyle}" Text="Scenes" />
+                                <TextBlock Style="{StaticResource PageSubtitleStyle}" Text="Save the current mix — app volumes, mutes, boost, EQ, routing, device volumes and loudness — and recall it from the popup or finetune://scene?name=…" />
+                            </StackPanel>
+                            <m3:M3Button
+                                x:Name="SaveSceneButton"
+                                Grid.Column="1"
+                                VerticalAlignment="Top"
+                                Variant="Filled"
+                                Glyph="&#xE145;"
+                                Text="Save current mix"
+                                IsEnabled="{x:Bind ViewModel.IsScenesAvailable}"
+                                Click="OnSaveSceneClick" />
+                        </Grid>
+
+                        <Grid Margin="16,24,0,8" ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource M3TitleSmall}" Foreground="{ThemeResource M3Primary}" Text="{x:Bind ViewModel.ScenesCountText, Mode=OneWay}" />
+                            <TextBlock Grid.Column="1" Style="{StaticResource M3BodySmall}" Foreground="{ThemeResource M3OnSurfaceVariant}" Text="{x:Bind ViewModel.ActiveSceneText, Mode=OneWay}" />
+                        </Grid>
+
+                        <!-- Empty state -->
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" Visibility="{x:Bind ViewModel.HasNoScenes, Mode=OneWay}" AutomationProperties.Name="No scenes">
+                            <StackPanel Padding="8,24,8,24" Spacing="8" HorizontalAlignment="Center">
+                                <m3:MaterialIcon Glyph="&#xE030;" Size="40" Fill="True" Foreground="{ThemeResource M3Primary}" HorizontalAlignment="Center" />
+                                <TextBlock HorizontalAlignment="Center" Style="{StaticResource M3TitleMedium}" Foreground="{ThemeResource M3OnSurface}" Text="No scenes yet" />
+                                <TextBlock HorizontalAlignment="Center" MaxWidth="380" TextAlignment="Center" Style="{StaticResource RowDetailStyle}" Text="Set up your apps and devices the way you like, then choose “Save current mix”. Scenes can switch automatically when a device becomes the default output." />
+                            </StackPanel>
+                        </m3:M3Card>
+
+                        <!-- Unavailable state -->
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" Visibility="{x:Bind ViewModel.IsScenesUnavailable}" AutomationProperties.Name="Scenes unavailable">
+                            <TextBlock Padding="0,16,0,16" Style="{StaticResource RowDetailStyle}" Text="Scenes are not available in this build of FineTune." />
+                        </m3:M3Card>
+
+                        <StackPanel x:Name="SceneList" Spacing="8" AutomationProperties.Name="Scenes" />
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ============================================================ Jam Room -->
+                <ScrollViewer x:Name="JamPage" Grid.Row="1" Padding="24,20,24,24" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel x:Name="JamContent">
+                        <TextBlock Style="{StaticResource PageTitleStyle}" Text="Jam Room" />
+                        <TextBlock Style="{StaticResource PageSubtitleStyle}" Text="{x:Bind ViewModel.JamRoomStatusText, Mode=OneWay}" AutomationProperties.LiveSetting="Polite" />
+
+                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Input" />
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" AutomationProperties.Name="Input">
+                            <StackPanel>
+                                <Grid Style="{StaticResource RowGridStyle}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="Input device" />
+                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="The microphone or audio interface you play into" />
+                                    </StackPanel>
+                                    <m3:M3Button
+                                        x:Name="JamInputButton"
+                                        Grid.Column="1"
+                                        MaxWidth="240"
+                                        VerticalAlignment="Center"
+                                        Variant="Outlined"
+                                        Glyph="&#xE029;"
+                                        Text="{x:Bind ViewModel.JamInputDeviceName, Mode=OneWay}"
+                                        AutomationProperties.Name="Input device"
+                                        Click="OnJamInputDeviceClick" />
+                                </Grid>
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <StackPanel Padding="0,12,0,12">
+                                    <TextBlock Style="{StaticResource RowTitleStyle}" Text="Channel" />
+                                    <TextBlock Style="{StaticResource RowDetailStyle}" Text="Mono sums inputs 1 and 2; Left or Right uses one input, played in the centre" />
+                                    <m3:M3SegmentedButtonGroup
+                                        Margin="0,12,0,0"
+                                        HorizontalAlignment="Left"
+                                        AutomationProperties.Name="Input channel"
+                                        SelectedIndex="{x:Bind ViewModel.JamInputChannelIndex, Mode=TwoWay}">
+                                        <m3:M3Segment Text="Mono" />
+                                        <m3:M3Segment Text="Left" />
+                                        <m3:M3Segment Text="Right" />
+                                        <m3:M3Segment Text="Stereo" />
+                                    </m3:M3SegmentedButtonGroup>
+                                </StackPanel>
+                            </StackPanel>
+                        </m3:M3Card>
+
+                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Monitoring" />
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" AutomationProperties.Name="Monitoring">
+                            <StackPanel>
+                                <Grid Style="{StaticResource RowGridStyle}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="Hear yourself" />
+                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="Play your input through the monitor output while the room is live" />
+                                    </StackPanel>
+                                    <m3:M3Switch Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Hear yourself" IsOn="{x:Bind ViewModel.JamMonitorEnabled, Mode=TwoWay}" />
+                                </Grid>
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <Grid Style="{StaticResource RowGridStyle}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="Monitor output" />
+                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="Wired headphones keep the latency lowest" />
+                                    </StackPanel>
+                                    <m3:M3Button
+                                        x:Name="JamMonitorButton"
+                                        Grid.Column="1"
+                                        MaxWidth="240"
+                                        VerticalAlignment="Center"
+                                        Variant="Outlined"
+                                        Glyph="&#xF01F;"
+                                        Text="{x:Bind ViewModel.JamMonitorDeviceName, Mode=OneWay}"
+                                        AutomationProperties.Name="Monitor output"
+                                        Click="OnJamMonitorDeviceClick" />
+                                </Grid>
+                            </StackPanel>
+                        </m3:M3Card>
+
+                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Metronome" />
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" AutomationProperties.Name="Metronome">
+                            <StackPanel>
+                                <StackPanel Padding="0,12,0,4">
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="Tempo" />
+                                        <TextBlock Grid.Column="1" Style="{StaticResource RowValueStyle}" Typography.NumeralAlignment="Tabular" Text="{x:Bind ViewModel.JamBpmText, Mode=OneWay}" />
+                                    </Grid>
+                                    <m3:M3Slider
+                                        Margin="0,4,0,0"
+                                        Minimum="30"
+                                        Maximum="300"
+                                        StepFrequency="1"
+                                        SmallChange="1"
+                                        LargeChange="10"
+                                        ShowStops="False"
+                                        ValueLabelFormat="{}{0:0} BPM"
+                                        AutomationProperties.Name="Metronome tempo"
+                                        Value="{x:Bind ViewModel.JamBpm, Mode=TwoWay}" />
+                                </StackPanel>
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <StackPanel Padding="0,12,0,12">
+                                    <TextBlock Style="{StaticResource RowTitleStyle}" Text="Time signature" />
+                                    <m3:M3SegmentedButtonGroup
+                                        Margin="0,12,0,0"
+                                        HorizontalAlignment="Left"
+                                        AutomationProperties.Name="Time signature"
+                                        SelectedIndex="{x:Bind ViewModel.JamTimeSignatureIndex, Mode=TwoWay}">
+                                        <m3:M3Segment Text="2/4" Label="Two four" />
+                                        <m3:M3Segment Text="3/4" Label="Three four" />
+                                        <m3:M3Segment Text="4/4" Label="Four four" />
+                                        <m3:M3Segment Text="6/8" Label="Six eight" />
+                                    </m3:M3SegmentedButtonGroup>
+                                </StackPanel>
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <Grid Style="{StaticResource RowGridStyle}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="Accent the first beat" />
+                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="A higher click marks the start of every bar" />
+                                    </StackPanel>
+                                    <m3:M3Switch Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Accent the first beat" IsOn="{x:Bind ViewModel.JamAccentFirstBeat, Mode=TwoWay}" />
+                                </Grid>
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <StackPanel Padding="0,12,0,12">
+                                    <TextBlock Style="{StaticResource RowTitleStyle}" Text="Count-in before recording" />
+                                    <TextBlock Style="{StaticResource RowDetailStyle}" Text="Clicks before the recording starts while the metronome is on" />
+                                    <m3:M3SegmentedButtonGroup
+                                        Margin="0,12,0,0"
+                                        HorizontalAlignment="Left"
+                                        AutomationProperties.Name="Count-in"
+                                        SelectedIndex="{x:Bind ViewModel.JamCountInIndex, Mode=TwoWay}">
+                                        <m3:M3Segment Text="Off" />
+                                        <m3:M3Segment Text="1 bar" />
+                                        <m3:M3Segment Text="2 bars" />
+                                    </m3:M3SegmentedButtonGroup>
+                                </StackPanel>
+                            </StackPanel>
+                        </m3:M3Card>
+
+                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Tuner and recording" />
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" AutomationProperties.Name="Tuner and recording">
+                            <StackPanel>
+                                <StackPanel Padding="0,12,0,4">
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="Tuner reference" />
+                                        <TextBlock Grid.Column="1" Style="{StaticResource RowValueStyle}" Typography.NumeralAlignment="Tabular" Text="{x:Bind ViewModel.JamTunerA4Text, Mode=OneWay}" />
+                                    </Grid>
+                                    <TextBlock Style="{StaticResource RowDetailStyle}" Text="Concert pitch for A4 (440 Hz is standard)" />
+                                    <m3:M3Slider
+                                        Margin="0,4,0,0"
+                                        Minimum="415"
+                                        Maximum="466"
+                                        StepFrequency="1"
+                                        SmallChange="1"
+                                        LargeChange="5"
+                                        ShowStops="False"
+                                        ValueLabelFormat="{}{0:0} Hz"
+                                        AutomationProperties.Name="Tuner reference A4"
+                                        Value="{x:Bind ViewModel.JamTunerA4Hz, Mode=TwoWay}" />
+                                </StackPanel>
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <StackPanel Padding="0,12,0,12">
+                                    <TextBlock Style="{StaticResource RowTitleStyle}" Text="Record" />
+                                    <TextBlock Style="{StaticResource RowDetailStyle}" Text="What the record button captures: you and the backing track, only you, or only the backing track" />
+                                    <m3:M3SegmentedButtonGroup
+                                        Margin="0,12,0,0"
+                                        HorizontalAlignment="Left"
+                                        AutomationProperties.Name="Recording source"
+                                        SelectedIndex="{x:Bind ViewModel.JamRecordSourceIndex, Mode=TwoWay}">
+                                        <m3:M3Segment Text="Mix" />
+                                        <m3:M3Segment Text="Input" />
+                                        <m3:M3Segment Text="Backing" />
+                                    </m3:M3SegmentedButtonGroup>
+                                </StackPanel>
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <Grid Style="{StaticResource RowGridStyle}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock VerticalAlignment="Center" Style="{StaticResource RowDetailStyle}" Text="Devices and the backing app you picked are kept." />
+                                    <m3:M3Button Grid.Column="1" VerticalAlignment="Center" Variant="Text" Glyph="&#xF053;" Text="Restore defaults" Command="{x:Bind ViewModel.ResetJamRoomDefaultsCommand}" />
+                                </Grid>
+                            </StackPanel>
+                        </m3:M3Card>
+
+                        <TextBlock x:Name="RecordingsHeader" Style="{StaticResource SectionHeaderStyle}" Text="Recordings" />
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" AutomationProperties.Name="Recordings">
+                            <StackPanel>
+                                <StackPanel Padding="0,12,0,12" Spacing="8">
+                                    <TextBlock Style="{StaticResource RowTitleStyle}" Text="Recordings folder" />
+                                    <TextBlock Style="{StaticResource RowDetailStyle}" Text="Jam Room and per-app recordings are saved here as 32-bit float WAV files" />
+                                    <Border Padding="12,8,12,8" Background="{ThemeResource M3SurfaceContainerHigh}" CornerRadius="{StaticResource M3ShapeMedium}">
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <m3:MaterialIcon Glyph="&#xE2C7;" Size="20" Foreground="{ThemeResource M3OnSurfaceVariant}" VerticalAlignment="Center" />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                VerticalAlignment="Center"
+                                                IsTextSelectionEnabled="True"
+                                                Style="{StaticResource M3BodyMedium}"
+                                                Foreground="{ThemeResource M3OnSurface}"
+                                                Text="{x:Bind ViewModel.RecordingsFolder, Mode=OneWay}"
+                                                TextTrimming="CharacterEllipsis"
+                                                ToolTipService.ToolTip="{x:Bind ViewModel.RecordingsFolder, Mode=OneWay}"
+                                                AutomationProperties.Name="Recordings folder path" />
+                                        </Grid>
+                                    </Border>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <m3:M3Button Variant="Tonal" Glyph="&#xE2C8;" Text="Change…" AutomationProperties.Name="Change recordings folder" Click="OnChangeRecordingsFolderClick" />
+                                        <m3:M3Button Variant="Outlined" Glyph="&#xE89E;" Text="Open folder" Command="{x:Bind ViewModel.OpenRecordingsFolderCommand}" />
+                                        <m3:M3Button Variant="Text" Glyph="&#xF053;" Text="Use default" AutomationProperties.Name="Use the default recordings folder" Command="{x:Bind ViewModel.ResetRecordingsFolderCommand}" Visibility="{x:Bind ViewModel.IsCustomRecordingsFolder, Mode=OneWay}" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <Grid Style="{StaticResource RowGridStyle}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="Notify when a recording is saved" />
+                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="Shows a notification with an Open folder button" />
+                                    </StackPanel>
+                                    <m3:M3Switch Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Notify when a recording is saved" IsOn="{x:Bind ViewModel.NotifyOnRecordingFinished, Mode=TwoWay}" />
+                                </Grid>
+                            </StackPanel>
+                        </m3:M3Card>
                     </StackPanel>
                 </ScrollViewer>
 
                 <!-- ============================================================ Updates -->
-                <ScrollViewer x:Name="UpdatesPage" Grid.Row="1" Padding="24,16,24,24" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-                    <StackPanel>
+                <ScrollViewer x:Name="UpdatesPage" Grid.Row="1" Padding="24,20,24,24" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel x:Name="UpdatesContent">
                         <TextBlock Style="{StaticResource PageTitleStyle}" Text="Updates" />
 
-                        <InfoBar
-                            Margin="0,12,0,0"
-                            IsClosable="False"
-                            IsOpen="{x:Bind ViewModel.IsUpdateNotSupported, Mode=OneWay}"
-                            Message="This copy of FineTune was not installed with the FineTune installer, so it cannot update itself. Download new versions from GitHub Releases."
-                            Severity="Informational"
-                            Title="Manual updates">
-                            <InfoBar.ActionButton>
-                                <HyperlinkButton Click="OnOpenReleasesClick" Content="Open Releases" />
-                            </InfoBar.ActionButton>
-                        </InfoBar>
+                        <!-- Manual-update banner (portable / development copies). -->
+                        <Border
+                            Margin="0,16,0,0"
+                            Padding="16,12,12,12"
+                            Background="{ThemeResource M3SecondaryContainer}"
+                            CornerRadius="{StaticResource M3ShapeLarge}"
+                            Visibility="{x:Bind ViewModel.IsUpdateNotSupported, Mode=OneWay}"
+                            AutomationProperties.Name="Manual updates">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <m3:MaterialIcon Glyph="&#xE88E;" Size="20" Fill="True" Foreground="{ThemeResource M3OnSecondaryContainer}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Style="{StaticResource M3TitleSmall}" Foreground="{ThemeResource M3OnSecondaryContainer}" Text="Manual updates" />
+                                    <TextBlock Style="{StaticResource M3BodySmall}" Foreground="{ThemeResource M3OnSecondaryContainer}" TextWrapping="Wrap" Text="This copy of FineTune was not installed with the FineTune installer, so it cannot update itself. Download new versions from GitHub Releases." />
+                                </StackPanel>
+                                <m3:M3Button Grid.Column="2" VerticalAlignment="Center" Variant="Text" Glyph="&#xE89E;" Text="Open Releases" Click="OnOpenReleasesClick" />
+                            </Grid>
+                        </Border>
 
-                        <Border Margin="0,12,0,0" Style="{StaticResource SettingsCardStyle}">
+                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Software Updates" />
+                        <m3:M3Card Style="{StaticResource SettingsCardStyle}" AutomationProperties.Name="Software Updates">
                             <StackPanel>
-                                <Grid>
+                                <Grid Style="{StaticResource RowGridStyle}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Style="{StaticResource RowTitleStyle}" Text="Automatic updates" />
-                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="Check GitHub Releases for a new version once a day." />
+                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="Check for new versions automatically" />
                                     </StackPanel>
-                                    <ToggleSwitch Grid.Column="1" AutomationProperties.Name="Automatic updates" IsOn="{x:Bind ViewModel.AutomaticUpdatesEnabled, Mode=TwoWay}" Style="{StaticResource CompactToggleStyle}" />
+                                    <m3:M3Switch Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Automatic updates" IsOn="{x:Bind ViewModel.AutomaticUpdatesEnabled, Mode=TwoWay}" />
                                 </Grid>
-
-                                <Rectangle Style="{StaticResource RowSeparatorStyle}" />
-
-                                <Grid ColumnSpacing="12">
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <Grid Style="{StaticResource RowGridStyle}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="{x:Bind ViewModel.UpdateStatusText, Mode=OneWay}" />
-                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="{x:Bind ViewModel.LastCheckedText, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource RowTitleStyle}" Text="Last checked" />
+                                        <TextBlock Style="{StaticResource RowDetailStyle}" Text="{x:Bind ViewModel.LastCheckedDetail, Mode=OneWay}" />
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                                        <ProgressRing Width="20" Height="20" IsActive="{x:Bind ViewModel.IsUpdateBusy, Mode=OneWay}" />
-                                        <Button
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <m3:M3LoadingIndicator IndicatorSize="32" VerticalAlignment="Center" AutomationProperties.Name="Checking for updates" IsActive="{x:Bind ViewModel.IsUpdateBusy, Mode=OneWay}" />
+                                        <m3:M3Button
+                                            Variant="Outlined"
+                                            Glyph="&#xE627;"
+                                            Text="Check Now"
                                             Command="{x:Bind ViewModel.CheckForUpdatesCommand}"
-                                            Content="Check Now"
                                             IsEnabled="{x:Bind ViewModel.CanCheckNow, Mode=OneWay}" />
                                     </StackPanel>
                                 </Grid>
+                                <Rectangle Style="{StaticResource RowDividerStyle}" />
+                                <StackPanel Padding="0,12,0,12" Spacing="12">
+                                    <TextBlock Style="{StaticResource M3TitleMedium}" Foreground="{ThemeResource M3OnSurface}" Text="{x:Bind ViewModel.UpdateStatusText, Mode=OneWay}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
 
-                                <!-- Update available / downloading / ready -->
-                                <StackPanel Margin="0,12,0,0" Spacing="8" Visibility="{x:Bind ViewModel.IsUpdateAvailable, Mode=OneWay}">
-                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.AvailableUpdateText, Mode=OneWay}" />
-                                    <Button Command="{x:Bind ViewModel.DownloadUpdateCommand}" Content="Download Update" Style="{StaticResource AccentButtonStyle}" />
+                                    <!-- Update available / downloading / ready -->
+                                    <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.IsUpdateAvailable, Mode=OneWay}">
+                                        <TextBlock Style="{StaticResource M3BodyLarge}" Foreground="{ThemeResource M3OnSurface}" Text="{x:Bind ViewModel.AvailableUpdateText, Mode=OneWay}" />
+                                        <m3:M3Button HorizontalAlignment="Left" Variant="Filled" Glyph="&#xE2C4;" Text="Download Update" Command="{x:Bind ViewModel.DownloadUpdateCommand}" />
+                                    </StackPanel>
+                                    <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.IsDownloading, Mode=OneWay}">
+                                        <m3:M3WavyProgress Maximum="100" AutomationProperties.Name="Download progress" Value="{x:Bind ViewModel.DownloadProgress, Mode=OneWay}" />
+                                        <m3:M3Button HorizontalAlignment="Left" Variant="Outlined" Glyph="&#xE5CD;" Text="Cancel" Command="{x:Bind ViewModel.CancelDownloadCommand}" />
+                                    </StackPanel>
+                                    <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.IsReadyToInstall, Mode=OneWay}">
+                                        <TextBlock Style="{StaticResource M3BodyLarge}" Foreground="{ThemeResource M3OnSurface}" Text="{x:Bind ViewModel.AvailableUpdateText, Mode=OneWay}" />
+                                        <m3:M3Button HorizontalAlignment="Left" Variant="Filled" Glyph="&#xF053;" Text="Restart to Update" Command="{x:Bind ViewModel.InstallUpdateAndRestartCommand}" />
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.HasReleaseNotes, Mode=OneWay}">
+                                        <m3:M3Button
+                                            x:Name="ReleaseNotesToggle"
+                                            HorizontalAlignment="Left"
+                                            Variant="Text"
+                                            Glyph="&#xE5CF;"
+                                            Text="Release notes"
+                                            IsToggleButton="True"
+                                            Checked="OnReleaseNotesToggled"
+                                            Unchecked="OnReleaseNotesToggled" />
+                                        <Border x:Name="ReleaseNotesPanel" Padding="12" Background="{ThemeResource M3SurfaceContainerHigh}" CornerRadius="{StaticResource M3ShapeMedium}" Visibility="Collapsed">
+                                            <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource M3BodyMedium}" Foreground="{ThemeResource M3OnSurface}" Text="{x:Bind ViewModel.ReleaseNotes, Mode=OneWay}" TextWrapping="Wrap" />
+                                        </Border>
+                                    </StackPanel>
                                 </StackPanel>
-                                <StackPanel Margin="0,12,0,0" Spacing="8" Visibility="{x:Bind ViewModel.IsDownloading, Mode=OneWay}">
-                                    <ProgressBar Maximum="100" Minimum="0" Value="{x:Bind ViewModel.DownloadProgress, Mode=OneWay}" />
-                                    <Button Command="{x:Bind ViewModel.CancelDownloadCommand}" Content="Cancel" />
-                                </StackPanel>
-                                <StackPanel Margin="0,12,0,0" Spacing="8" Visibility="{x:Bind ViewModel.IsReadyToInstall, Mode=OneWay}">
-                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.AvailableUpdateText, Mode=OneWay}" />
-                                    <Button Command="{x:Bind ViewModel.InstallUpdateAndRestartCommand}" Content="Restart to Update" Style="{StaticResource AccentButtonStyle}" />
-                                </StackPanel>
-                                <Expander
-                                    Margin="0,12,0,0"
-                                    HorizontalAlignment="Stretch"
-                                    HorizontalContentAlignment="Stretch"
-                                    Header="Release notes"
-                                    Visibility="{x:Bind ViewModel.HasReleaseNotes, Mode=OneWay}">
-                                    <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind ViewModel.ReleaseNotes, Mode=OneWay}" TextWrapping="Wrap" />
-                                </Expander>
                             </StackPanel>
-                        </Border>
+                        </m3:M3Card>
                     </StackPanel>
                 </ScrollViewer>
 
                 <!-- ============================================================ About -->
-                <ScrollViewer x:Name="AboutPage" Grid.Row="1" Padding="24,16,24,24" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-                    <StackPanel HorizontalAlignment="Center" Spacing="6" Margin="0,24,0,0">
-                        <Image x:Name="AboutIcon" Width="96" Height="96" HorizontalAlignment="Center" />
-                        <TextBlock HorizontalAlignment="Center" Style="{StaticResource TitleTextBlockStyle}" Text="{x:Bind ViewModel.AppName}" />
-                        <TextBlock HorizontalAlignment="Center" IsTextSelectionEnabled="True" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind ViewModel.VersionText, Mode=OneWay}" />
-                        <TextBlock HorizontalAlignment="Center" IsTextSelectionEnabled="True" Style="{StaticResource RowDetailStyle}" Text="{x:Bind ViewModel.BuildText, Mode=OneWay}" />
+                <Grid x:Name="AboutPage" Grid.Row="1" Padding="24,20,24,16" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel x:Name="AboutContent" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
+                        <Image x:Name="AboutIcon" Width="96" Height="96" HorizontalAlignment="Center" AutomationProperties.Name="FineTune icon" />
+                        <TextBlock Margin="0,12,0,0" HorizontalAlignment="Center" Style="{StaticResource M3HeadlineSmall}" Foreground="{ThemeResource M3OnSurface}" Text="{x:Bind ViewModel.AppName}" />
+                        <TextBlock HorizontalAlignment="Center" IsTextSelectionEnabled="True" FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="{ThemeResource M3OnSurfaceVariant}" Typography.NumeralAlignment="Tabular" Text="{x:Bind ViewModel.VersionText, Mode=OneWay}" />
+                        <TextBlock HorizontalAlignment="Center" IsTextSelectionEnabled="True" Style="{StaticResource M3BodySmall}" Foreground="{ThemeResource M3OnSurfaceVariant}" Text="{x:Bind ViewModel.BuildText, Mode=OneWay}" />
 
-                        <StackPanel Margin="0,14,0,0" HorizontalAlignment="Center" Orientation="Horizontal" Spacing="8">
-                            <Button Click="OnDonateClick" Style="{StaticResource LinkChipStyle}" ToolTipService.ToolTip="https://ko-fi.com/ronitsingh10">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <FontIcon FontSize="13" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Glyph="&#xEB52;" />
-                                    <TextBlock Text="Donate" />
-                                </StackPanel>
-                            </Button>
-                            <Button Click="OnStarOriginalClick" Style="{StaticResource LinkChipStyle}" ToolTipService.ToolTip="https://github.com/ronitsingh10/FineTune">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <FontIcon FontSize="13" Glyph="&#xE734;" />
-                                    <TextBlock Text="Star on GitHub" />
-                                </StackPanel>
-                            </Button>
-                            <Button Click="OnStarPortClick" Style="{StaticResource LinkChipStyle}" ToolTipService.ToolTip="https://github.com/lekhanpro/FineTune-Windows">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <FontIcon FontSize="13" Glyph="&#xE734;" />
-                                    <TextBlock Text="Star the Windows port" />
-                                </StackPanel>
-                            </Button>
+                        <StackPanel Margin="0,20,0,0" HorizontalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                            <m3:M3Chip Kind="Assist" Glyph="&#xE87D;" Text="Donate" ToolTipService.ToolTip="https://ko-fi.com/ronitsingh10" Click="OnDonateClick" />
+                            <m3:M3Chip x:Name="StarOriginalChip" Kind="Assist" Glyph="&#xE838;" Text="Star on GitHub" ToolTipService.ToolTip="https://github.com/ronitsingh10/FineTune" Click="OnStarOriginalClick" />
+                            <m3:M3Chip x:Name="StarPortChip" Kind="Assist" Glyph="&#xE838;" Text="Star the Windows port" ToolTipService.ToolTip="https://github.com/lekhanpro/FineTune-Windows" Click="OnStarPortClick" />
                         </StackPanel>
-
-                        <TextBlock Margin="0,18,0,0" HorizontalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind ViewModel.License}" />
-                        <TextBlock
-                            MaxWidth="420"
-                            HorizontalAlignment="Center"
-                            Style="{StaticResource RowDetailStyle}"
-                            Text="{x:Bind ViewModel.PortAttribution}"
-                            TextAlignment="Center" />
-                        <TextBlock
-                            MaxWidth="420"
-                            Margin="0,8,0,0"
-                            HorizontalAlignment="Center"
-                            Style="{StaticResource RowDetailStyle}"
-                            Text="FineTune is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License, version 3 or later. It comes with ABSOLUTELY NO WARRANTY."
-                            TextAlignment="Center" />
                     </StackPanel>
-                </ScrollViewer>
+
+                    <StackPanel Grid.Row="1" HorizontalAlignment="Center" Spacing="4">
+                        <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="4">
+                            <m3:M3Button Variant="Text" Size="ExtraSmall" Text="GPL-3.0" ToolTipService.ToolTip="https://github.com/ronitsingh10/FineTune/blob/main/LICENSE" AutomationProperties.Name="GPL-3.0 licence" Click="OnLicenseClick" />
+                            <TextBlock VerticalAlignment="Center" Style="{StaticResource M3BodySmall}" Foreground="{ThemeResource M3OnSurfaceVariant}" Text="·" AutomationProperties.AccessibilityView="Raw" />
+                            <TextBlock x:Name="CopyrightLabel" VerticalAlignment="Center" Style="{StaticResource M3BodySmall}" Foreground="{ThemeResource M3OnSurfaceVariant}" />
+                        </StackPanel>
+                        <TextBlock MaxWidth="460" HorizontalAlignment="Center" Style="{StaticResource M3BodySmall}" Foreground="{ThemeResource M3OnSurfaceVariant}" Text="{x:Bind ViewModel.PortAttribution}" TextAlignment="Center" TextWrapping="Wrap" />
+                        <TextBlock MaxWidth="460" HorizontalAlignment="Center" Style="{StaticResource M3BodySmall}" Foreground="{ThemeResource M3OnSurfaceVariant}" Text="{x:Bind ViewModel.Warranty}" TextAlignment="Center" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
             </Grid>
-        </NavigationView>
+        </Grid>
     </Grid>
 </Window>

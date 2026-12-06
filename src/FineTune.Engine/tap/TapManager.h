@@ -69,6 +69,17 @@ public:
     /// Primary destination of the tap serving `rootPid` ("" when not tapped).
     std::wstring primaryDestinationFor(DWORD rootPid) const;
 
+    // ---- ABI 2 ----
+    /// Live post-EQ spectrum from the app's tap (Tier A). False when the app is not tapped.
+    bool appSpectrum(const std::wstring& appId, float* bins, int count);
+    /// Disables tap spectrum feeds that were not polled for `idleMs`.
+    void sweepSpectrum(uint64_t idleMs);
+    /// Jam Room backing app ("" = none): its taps follow GainLinks::jamBackingGain().
+    void setBackingApp(const std::wstring& appId);
+    /// Re-applies the sleep-fade / backing multipliers to session volumes (Tier B and
+    /// untapped Tier-A processes). Taps read the multipliers on their RT thread.
+    void applyGainMultipliers();
+
 private:
     struct AppEntry {
         AppStateRecord state;
@@ -78,6 +89,7 @@ private:
         std::set<DWORD> tierBRouted;     // pids we explicitly routed in Tier B
         std::wstring tierBRoutedUid;     // device they were routed to
         bool tierBVolumeTouched = false;
+        float appliedMultiplier = 1.0f;  // sleep fade x backing gain last pushed to sessions
     };
 
     static std::wstring keyOf(const std::wstring& appId) { return toLower(appId); }
@@ -110,6 +122,10 @@ private:
     std::map<DWORD, uint64_t> retryAfter_;         // tap start backoff per pid
     std::vector<DeviceRecord> renderDevices_;
     std::wstring defaultRender_;
+    std::wstring backingAppId_;
+
+    float multiplierFor(const AppEntry& app) const;
+    void pushSessionVolume(AppEntry& app, bool zeroWhenMuted);
 };
 
 }  // namespace tap

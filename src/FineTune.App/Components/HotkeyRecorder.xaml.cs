@@ -2,8 +2,11 @@
 // Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
 
 using FineTune.Interop;
+using FineTune.Material;
+using FineTune.Material.ColorScience;
 using FineTune.Models;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
@@ -47,6 +50,7 @@ public sealed partial class HotkeyRecorder : UserControl
         PreviewKeyUp += OnPreviewKeyUp;
         Loaded += (_, _) => UpdateVisuals();
         Unloaded += (_, _) => StopRecording();
+        ActualThemeChanged += (_, _) => UpdateVisuals();
     }
 
     /// <summary>The current binding (null = not set). Bind OneWay from the view model.</summary>
@@ -114,7 +118,8 @@ public sealed partial class HotkeyRecorder : UserControl
         var self = (HotkeyRecorder)d;
         string name = e.NewValue as string ?? string.Empty;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(self.RecordButton, string.IsNullOrEmpty(name) ? "Record shortcut" : name);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(self.ClearButton, string.IsNullOrEmpty(name) ? "Clear shortcut" : "Clear " + name);
+        // M3IconButton: Label is both the automation name and the M3 tooltip.
+        self.ClearButton.Label = string.IsNullOrEmpty(name) ? "Clear shortcut" : "Clear " + name;
     }
 
     private void OnRecordClick(object sender, RoutedEventArgs e)
@@ -245,6 +250,12 @@ public sealed partial class HotkeyRecorder : UserControl
         PlaceholderLabel.Visibility = string.IsNullOrEmpty(placeholder) ? Visibility.Collapsed : Visibility.Visible;
         ClearButton.IsEnabled = Shortcut is not null;
         ToolTipService.SetToolTip(RecordButton, _isRecording ? "Press the new shortcut, Esc to cancel" : Shortcut is null ? "Click to record a shortcut" : "Click to record a different shortcut");
+        // Narrator: the button name is the row ("Toggle FineTune Popup shortcut"); the help text carries the value.
+        AutomationProperties.SetHelpText(RecordButton, _isRecording
+            ? "Recording. Press the new key combination, or Escape to cancel."
+            : Shortcut is { } current
+                ? "Current shortcut " + string.Join(" + ", current.KeyCaps) + ". Press Enter to record a different shortcut."
+                : "No shortcut set. Press Enter to record one.");
         VisualStateManager.GoToState(this, _isRecording ? "Recording" : "Idle", true);
     }
 
@@ -263,12 +274,14 @@ public sealed partial class HotkeyRecorder : UserControl
         var label = new TextBlock
         {
             Text = text,
-            FontSize = 12,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
+        if (Application.Current?.Resources.TryGetValue("M3LabelLarge", out var textStyle) == true && textStyle is Style labelStyle)
+            label.Style = labelStyle;
+        label.Foreground = ThemeService.Current.GetBrush(MaterialColorRole.OnSecondaryContainer, this);
         var cap = new Border { Child = label };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(cap, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         if (Resources.TryGetValue("KeyCapBorderStyle", out var style) && style is Style capStyle) cap.Style = capStyle;
         return cap;
     }

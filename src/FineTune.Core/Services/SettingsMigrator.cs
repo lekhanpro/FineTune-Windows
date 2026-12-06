@@ -31,8 +31,13 @@ namespace FineTune.Services;
 ///  5. deviceAutoEQ values were bare profile-id strings: wrapped as { profileId, enabled: true }.
 ///  6. EQ objects using "enabled"/"gains" keys are renamed to "isEnabled"/"bandGains".
 ///
-/// Files with version &lt; 10 (or no version) are treated as v10. Files newer than v12 are loaded best-effort
-/// (unknown keys preserved through JsonExtensionData) and re-saved with version 12.
+/// v12 → v13 (Windows port, additive)
+///  1. "scenes" (array) and "activeScene" (string id) added; invalid shapes dropped.
+///  2. "jamRoom", "recorder", "sleepTimer" objects created empty (typed defaults apply).
+///  3. appSettings.translucentBackground = false; appSettings.seedColor normalized to "#RRGGBB" or removed.
+///
+/// Files with version &lt; 10 (or no version) are treated as v10. Files newer than v13 are loaded best-effort
+/// (unknown keys preserved through JsonExtensionData) and re-saved with the current version.
 /// </summary>
 public static class SettingsMigrator
 {
@@ -54,6 +59,11 @@ public static class SettingsMigrator
         {
             MigrateV11ToV12(root);
             version = 12;
+        }
+        if (version == 12)
+        {
+            MigrateV12ToV13(root);
+            version = 13;
         }
         root["version"] = SettingsData.CurrentVersion;
         return original;
@@ -172,6 +182,36 @@ public static class SettingsMigrator
 
         // 6. EQ key renames.
         NormalizeEqObjects(root);
+    }
+
+    private static void MigrateV12ToV13(JsonObject root)
+    {
+        // 1. Scenes: a non-array value (never valid) is dropped; activeScene must be a string id.
+        if (root["scenes"] is not JsonArray) root["scenes"] = new JsonArray();
+        if (root["activeScene"] is not null && !(root["activeScene"] is JsonValue av && av.TryGetValue(out string? _)))
+        {
+            root.Remove("activeScene");
+        }
+
+        // 2. New sections are created empty (typed defaults fill every field on deserialization).
+        foreach (var key in new[] { "jamRoom", "recorder", "sleepTimer" })
+        {
+            if (root[key] is not JsonObject) root[key] = new JsonObject();
+        }
+
+        // 3. Appearance: seedColor (null = Windows accent) and translucentBackground (default off).
+        var app = Obj(root, "appSettings");
+        if (!app.ContainsKey("translucentBackground")) app["translucentBackground"] = false;
+        if (app["seedColor"] is JsonValue sc && sc.TryGetValue(out string? seed))
+        {
+            string? normalized = AppSettings.NormalizeSeedColor(seed);
+            if (normalized is null) app.Remove("seedColor");
+            else app["seedColor"] = normalized;
+        }
+        else
+        {
+            app.Remove("seedColor");
+        }
     }
 
     private static void NormalizeEqObjects(JsonObject root)

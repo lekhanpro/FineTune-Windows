@@ -4,12 +4,38 @@
 // C-ABI surface (include/FineTuneEngine.h). Every export forwards to the process-wide
 // Engine singleton and converts any escaping C++ exception into an FT_RESULT, so no
 // exception ever crosses the DLL boundary into the managed caller.
+#include <cstddef>
 #include <future>
 #include <new>
 #include <stdexcept>
 
 #include "../include/FineTuneEngine.h"
 #include "Engine.h"
+
+// ---- ABI 2 layout contract (mirrored by Interop/EngineNative.cs; 64-bit only) ----
+#if defined(_WIN64) || defined(__LP64__) || defined(__x86_64__) || defined(__aarch64__)
+static_assert(sizeof(FT_JamConfig) == 160, "FT_JamConfig layout");
+static_assert(offsetof(FT_JamConfig, inputChannelMode) == 24, "FT_JamConfig layout");
+static_assert(offsetof(FT_JamConfig, eq) == 40, "FT_JamConfig layout");
+static_assert(offsetof(FT_JamConfig, reverbEnabled) == 84, "FT_JamConfig layout");
+static_assert(offsetof(FT_JamConfig, monitorEnabled) == 100, "FT_JamConfig layout");
+static_assert(offsetof(FT_JamConfig, duckDepthDb) == 120, "FT_JamConfig layout");
+static_assert(offsetof(FT_JamConfig, metronomeBpm) == 128, "FT_JamConfig layout");
+static_assert(offsetof(FT_JamConfig, tunerA4Hz) == 152, "FT_JamConfig layout");
+static_assert(sizeof(FT_JamStatus) == 80, "FT_JamStatus layout");
+static_assert(offsetof(FT_JamStatus, metronomeBeat) == 40, "FT_JamStatus layout");
+static_assert(offsetof(FT_JamStatus, tunerHz) == 52, "FT_JamStatus layout");
+static_assert(offsetof(FT_JamStatus, lastError) == 72, "FT_JamStatus layout");
+static_assert(sizeof(FT_RecordingRequest) == 24, "FT_RecordingRequest layout");
+static_assert(offsetof(FT_RecordingRequest, appId) == 8, "FT_RecordingRequest layout");
+static_assert(offsetof(FT_RecordingRequest, filePath) == 16, "FT_RecordingRequest layout");
+static_assert(sizeof(FT_RecordingStatus) == 568, "FT_RecordingStatus layout");
+static_assert(offsetof(FT_RecordingStatus, framesWritten) == 16, "FT_RecordingStatus layout");
+static_assert(offsetof(FT_RecordingStatus, elapsedSeconds) == 24, "FT_RecordingStatus layout");
+static_assert(offsetof(FT_RecordingStatus, droppedFrames) == 36, "FT_RecordingStatus layout");
+static_assert(offsetof(FT_RecordingStatus, filePath) == 48, "FT_RecordingStatus layout");
+static_assert(sizeof(wchar_t) == 2, "UTF-16 wchar_t");
+#endif
 
 namespace {
 
@@ -143,6 +169,45 @@ FT_API FT_RESULT FT_CALL FT_PlayVolumeFeedback(float volume01) {
 FT_API int32_t FT_CALL FT_IsVirtualSinkInstalled(void) {
     const FT_RESULT r = guarded([&]() -> FT_RESULT { return engine().isVirtualSinkInstalled(); });
     return r > 0 ? 1 : 0;
+}
+
+
+/* ---------- ABI 2 ---------- */
+
+FT_API FT_RESULT FT_CALL FT_JamConfigure(const FT_JamConfig* config) {
+    return guarded([&]() { return engine().jamConfigure(config); });
+}
+
+FT_API FT_RESULT FT_CALL FT_JamStart(void) {
+    return guarded([&]() { return engine().jamStart(); });
+}
+
+FT_API FT_RESULT FT_CALL FT_JamStop(void) {
+    return guarded([&]() { return engine().jamStop(); });
+}
+
+FT_API FT_RESULT FT_CALL FT_JamGetStatus(FT_JamStatus* status) {
+    return guarded([&]() { return engine().jamGetStatus(status); });
+}
+
+FT_API FT_RESULT FT_CALL FT_StartRecording(const FT_RecordingRequest* request, int32_t* recordingId) {
+    return guarded([&]() { return engine().startRecording(request, recordingId); });
+}
+
+FT_API FT_RESULT FT_CALL FT_StopRecording(int32_t recordingId) {
+    return guarded([&]() { return engine().stopRecording(recordingId); });
+}
+
+FT_API FT_RESULT FT_CALL FT_GetRecordingStatus(int32_t recordingId, FT_RecordingStatus* status) {
+    return guarded([&]() { return engine().getRecordingStatus(recordingId, status); });
+}
+
+FT_API FT_RESULT FT_CALL FT_GetAppSpectrum(const wchar_t* appId, float* bins, int32_t binCount) {
+    return guarded([&]() { return engine().getAppSpectrum(appId, bins, binCount); });
+}
+
+FT_API FT_RESULT FT_CALL FT_SetSleepFade(float gain01) {
+    return guarded([&]() { return engine().setSleepFade(gain01); });
 }
 
 }  // extern "C"

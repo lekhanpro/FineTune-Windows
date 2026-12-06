@@ -2,28 +2,39 @@
 // Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
 
 using System.ComponentModel;
+using System.Numerics;
+using FineTune.Material;
 using FineTune.Models;
 using FineTune.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
-using Microsoft.UI.Xaml.Media.Animation;
 
 namespace FineTune.Views;
 
 /// <summary>
-/// Classic-style volume HUD: 200 × 200 DIP, radius 16, click-through (<c>WS_EX_TRANSPARENT | WS_EX_LAYERED</c>),
-/// 80 pt speaker glyph and a 16-tile segment bar (7.5 × 7.5, 2 pt spacing). Never activated, never hit-tested.
+/// Classic-style volume HUD in the Material 3 Expressive look: 200 × 200 DIP, radius 48, click-through
+/// (<c>WS_EX_TRANSPARENT | WS_EX_LAYERED</c>), 80 DIP filled speaker glyph and 16 rounded tiles whose lit state springs
+/// (fast-spatial) in primary over an onSurface 20 % track. Never activated, never hit-tested. Show / hide use M3
+/// springs (<see cref="HudTransition"/>), instant when "Animation effects" are off; every show raises a Narrator
+/// notification with <see cref="HudViewModel.AnnouncementText"/>.
 /// </summary>
-public sealed partial class ClassicHudWindow : Window, IHudWindow
+public sealed partial class ClassicHudWindow : Window, IHudWindow, ICaptureTarget
 {
-    /// <summary>Opacity of an unlit tile (lit tiles are fully opaque).</summary>
-    private const double UnlitTileOpacity = 0.22;
+    /// <summary>M3 extra-extra-large corner radius of the Classic square.</summary>
+    public const double SquareCornerRadius = 48;
 
-    private static readonly HudMetrics Metrics = HudStyle.Classic.Metrics();
+    /// <summary>Tile height (the width stays the upstream 7.5 DIP): rounded M3 pills instead of tiny squares.</summary>
+    public const double TileHeight = 14;
 
-    private readonly Border[] _tiles = new Border[HudStyleExtensions.ClassicSegmentCount];
-    private Storyboard? _fade;
+    /// <summary>Opacity of the onSurface track behind every tile (upstream inactive tile: 20 %).</summary>
+    private const double TrackOpacity = 0.2;
+
+    private static readonly HudMetrics Metrics = HudStyle.Classic.Metrics() with { CornerRadius = SquareCornerRadius };
+
+    private readonly Border[] _litTiles = new Border[HudStyleExtensions.ClassicSegmentCount];
+    private readonly M3SpringValue[] _tileSprings = new M3SpringValue[HudStyleExtensions.ClassicSegmentCount];
+    private readonly HudTransition _transition;
 
     public ClassicHudWindow(HudViewModel viewModel)
     {
@@ -33,9 +44,11 @@ public sealed partial class ClassicHudWindow : Window, IHudWindow
         // non-activating HUD: start the bindings (and their change tracking) explicitly.
         Bindings.Initialize();
         Hwnd = HudWindowChrome.Configure(this, Metrics, "FineTune Volume");
+        _transition = new HudTransition(RootGrid, ContentGrid, HideNow);
 
         BuildSegmentBar();
-        UpdateSegments();
+        UpdateSegments(animate: false);
+        UpdateGlyphOffset();
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         Closed += OnClosed;
     }
@@ -58,100 +71,146 @@ public sealed partial class ClassicHudWindow : Window, IHudWindow
         remove { }
     }
 
+    /// <inheritdoc />
+    public FrameworkElement CaptureRoot => RootGrid;
+
     public void ShowHud(AppearanceMode appearance)
     {
         if (IsClosed) return;
-        StopFade();
         RootGrid.RequestedTheme = HudWindowChrome.ThemeFor(appearance);
-        RootGrid.Opacity = 1.0;
-        UpdateSegments();
+        bool wasShown = IsShown;
+        // A fresh show starts from the current level; a visible HUD springs the tiles to the new level.
+        UpdateSegments(animate: wasShown);
+        UpdateGlyphOffset();
         HudWindowChrome.Place(Hwnd, AppWindow, Metrics, HudPlacement.LowerCenter);
+        _transition.Show(fromHidden: !wasShown);
         HudWindowChrome.ShowNoActivate(Hwnd, AppWindow);
+        IsShown = true;
+        HudAnnouncer.Announce(RootGrid, SpeakerIcon, ViewModel.AnnouncementText);
+    }
+
+    /// <inheritdoc />
+    public void ShowForCapture(ElementTheme theme)
+    {
+        if (IsClosed) return;
+        RootGrid.RequestedTheme = theme;
+        _transition.SnapVisible();
+        UpdateSegments(animate: false);
+        UpdateGlyphOffset();
+        CaptureSupport.ShowOffscreen(this, Metrics.Width, Metrics.Height);
         IsShown = true;
     }
 
     public void HideHud(bool animate)
     {
         if (IsClosed || !IsShown) return;
-        StopFade();
         if (!animate)
         {
+            _transition.SnapHidden();
             HideNow();
             return;
         }
-
-        var fade = HudWindowChrome.CreateFade(RootGrid, 0.0, HudWindowChrome.FadeOutDuration);
-        fade.Completed += (sender, _) =>
-        {
-            if (!ReferenceEquals(sender, _fade)) return; // superseded by a new show
-            HideNow();
-        };
-        _fade = fade;
-        fade.Begin();
+        _transition.Hide(); // calls HideNow when the exit spring settles (immediately without animations)
     }
 
     public void CloseHud()
     {
         if (IsClosed) return;
-        StopFade();
+        _transition.SnapHidden();
         Close();
     }
 
     private void HideNow()
     {
-        StopFade();
         if (!IsClosed) AppWindow.Hide();
         IsShown = false;
-    }
-
-    private void StopFade()
-    {
-        if (_fade is null) return;
-        var fade = _fade;
-        _fade = null;
-        fade.Stop(); // reverts Opacity to its base value
     }
 
     private void BuildSegmentBar()
     {
         SegmentBar.Spacing = HudStyleExtensions.ClassicSegmentSpacing;
         SegmentBar.Children.Clear();
-        for (int i = 0; i < _tiles.Length; i++)
+        double width = HudStyleExtensions.ClassicSegmentSize;
+        var corner = new CornerRadius(width / 2);
+        for (int i = 0; i < _litTiles.Length; i++)
         {
-            var tile = new Border
+            var track = new Border
             {
-                Width = HudStyleExtensions.ClassicSegmentSize,
-                Height = HudStyleExtensions.ClassicSegmentSize,
-                CornerRadius = new CornerRadius(1),
-                Opacity = UnlitTileOpacity,
+                Width = width,
+                Height = TileHeight,
+                CornerRadius = corner,
+                Opacity = TrackOpacity,
             };
-            // Same theme-aware brush as the glyph (follows RequestedTheme changes).
-            tile.SetBinding(Border.BackgroundProperty, new Binding
+            track.SetBinding(Border.BackgroundProperty, BrushBinding(UnlitTileBrushSource));
+
+            var lit = new Border
             {
-                Source = SpeakerIcon,
-                Path = new PropertyPath(nameof(FontIcon.Foreground)),
-                Mode = BindingMode.OneWay,
-            });
-            _tiles[i] = tile;
-            SegmentBar.Children.Add(tile);
+                Width = width,
+                Height = TileHeight,
+                CornerRadius = corner,
+                Opacity = 0,
+                CenterPoint = new Vector3((float)(width / 2), (float)(TileHeight / 2), 0),
+            };
+            lit.SetBinding(Border.BackgroundProperty, BrushBinding(LitTileBrushSource));
+
+            var cell = new Grid { Width = width, Height = TileHeight };
+            cell.Children.Add(track);
+            cell.Children.Add(lit);
+            SegmentBar.Children.Add(cell);
+
+            _litTiles[i] = lit;
+            _tileSprings[i] = new M3SpringValue(0, M3Motion.FastSpatial, v => ApplyTile(lit, v));
         }
     }
 
-    private void UpdateSegments()
+    private static Binding BrushBinding(Border source) => new()
+    {
+        Source = source,
+        Path = new PropertyPath(nameof(Border.Background)),
+        Mode = BindingMode.OneWay,
+    };
+
+    /// <summary>0 = unlit (transparent, 60 % tall), 1 = lit; overshoot only stretches the pill a little.</summary>
+    private static void ApplyTile(Border tile, double value)
+    {
+        tile.Opacity = Math.Clamp(value, 0, 1);
+        float scaleY = (float)Math.Clamp(0.6 + (0.4 * value), 0.6, 1.08);
+        tile.Scale = new Vector3(1, scaleY, 1);
+    }
+
+    private void UpdateSegments(bool animate)
     {
         int lit = ViewModel.LitSegments;
-        for (int i = 0; i < _tiles.Length; i++)
+        for (int i = 0; i < _tileSprings.Length; i++)
         {
-            _tiles[i].Opacity = i < lit ? 1.0 : UnlitTileOpacity;
+            double target = i < lit ? 1.0 : 0.0;
+            if (animate) _tileSprings[i].Target = target;
+            else _tileSprings[i].Snap(target);
         }
+    }
+
+    private void UpdateGlyphOffset()
+    {
+        GlyphHost.Translation = new Vector3(0, (float)ViewModel.ClassicGlyphOffset, 0);
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (IsClosed) return;
-        if (e.PropertyName is nameof(HudViewModel.LitSegments) or null or "")
+        switch (e.PropertyName)
         {
-            UpdateSegments();
+            case nameof(HudViewModel.LitSegments):
+                UpdateSegments(animate: IsShown);
+                break;
+            case nameof(HudViewModel.IsSilent):
+            case nameof(HudViewModel.ClassicGlyphOffset):
+                UpdateGlyphOffset();
+                break;
+            case null:
+            case "":
+                UpdateSegments(animate: IsShown);
+                UpdateGlyphOffset();
+                break;
         }
     }
 
@@ -159,7 +218,6 @@ public sealed partial class ClassicHudWindow : Window, IHudWindow
     {
         IsClosed = true;
         IsShown = false;
-        _fade = null;
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
     }
 }

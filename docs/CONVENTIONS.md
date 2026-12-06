@@ -2,6 +2,10 @@
 
 Spec: `docs/MASTER_PROMPT.md` (authoritative). Native contract: `src/FineTune.Engine/include/FineTuneEngine.h` (do not change signatures; additive changes only, and document them here).
 
+## DISK RULE (2026-12-06, overrides older numbers below)
+C: has ~1.8 GB free. Keep >= 800 MB free at all times (`df -h /c`). Never create throwaway check projects or scratch builds outside `build/`; never use a NuGet cache other than `C:FineTune-Windows.nuget` (always set `NUGET_PACKAGES`). Only agents explicitly assigned to build FineTune.App may do so (x64 Debug only), and they delete bin/obj afterwards. Any app launch must be self-contained and must not show windows on the user desktop (off-screen, never activated).
+Current redesign spec: `docs/superpowers/specs/2026-12-06-material-expressive-jam-room-design.md`.
+
 ## Environment reality (updated)
 - Also read `docs/SPEC_V2_ADDENDUM.md` (supersedes where different).
 - C: has ~7.8 GB free; D: is full. Local tool installs are allowed ONLY into `C:\FineTune-Windows\.tools\` (gitignored), NuGet cache in `C:\FineTune-Windows\.nuget\` (set `NUGET_PACKAGES`), total tool footprint ≤ 3 GB. Always keep ≥ 4 GB free on C: (check with `df -h /c`).
@@ -105,3 +109,23 @@ No signature in `FineTuneEngine.h` was changed. Behavioural clarifications of th
 ## Shell-hud notes (volume HUD)
 - C-ABI changes: **none**. API for the composition root: `docs/SHELL_HUD_API.md`.
 - Never-activated WinUI `Window`s must call `Bindings.Initialize()` after `InitializeComponent()` (generated `Window` x:Bind code only initializes on `Window.Activated`).
+
+## Engine ABI version 2 (Jam Room / recorder / spectrum / sleep fade) — Engine agent, 2026-12-06
+`FT_GetAbiVersion()` returns **2**; everything from ABI 1 is unchanged. Authoritative declarations (with byte offsets) are at the bottom of `src/FineTune.Engine/include/FineTuneEngine.h`; sizes/offsets are `static_assert`ed in `src/Exports.cpp`. Managed mirror (`Interop/EngineNative.cs`, `LayoutKind.Sequential`, 64-bit only) must match:
+
+| Struct | Size | Fields in order (C type → C#) |
+|---|---|---|
+| `FT_JamConfig` | 160 | `captureDeviceUid`, `monitorDeviceUid`, `backingAppId` (`const wchar_t*` → `nint`/`char*`, NULL = default/none); `int inputChannelMode` (0 mono-L, 1 mono-R, 2 stereo, 3 mono-sum); `float inputGainDb` [-24,24]; `int gateEnabled`; `float gateThresholdDb` [-80,0]; `FT_EQSettings eq` (int enabled + float[10], offset 40); `int reverbEnabled`; `float reverbMix`, `reverbRoomSize`, `reverbDamping` (0..1); `int monitorEnabled`; `float monitorLevel`, `backingLevel` (0..1 linear); `int backingMuted`, `duckEnabled`; `float duckDepthDb` [0,18]; `int metronomeEnabled`; `float metronomeBpm` [30,300]; `int beatsPerBar` [1,12], `beatUnit` (4/8), `accentFirstBeat`; `float metronomeLevel`; `int tunerEnabled`; `float tunerA4Hz` [415,466]; `int reserved` |
+| `FT_JamStatus` | 80 | `int state` (0 stopped,1 running,2 error); `uint sampleRate`; `float inputPeak, outputPeak, backingPeak, duckGainDb, captureLatencyMs, renderLatencyMs, totalLatencyMs`; `int lowLatency, metronomeBeat` (-1 off), `metronomeBar` (<0 during count-in), `countInBeatsRemaining`; `float tunerHz`; `int tunerMidiNote` (-1 none; name n%12, octave n/12-1); `float tunerCents, tunerConfidence`; `int backingActive, lastError, reserved` |
+| `FT_RecordingRequest` | 24 | `int source` (0 jam input, 1 jam backing, 2 jam mix, 3 app); `int countInBars` [0,4]; `const wchar_t* appId`; `const wchar_t* filePath` (NULL = `%USERPROFILE%\Music\FineTune Jams\FineTune <label> yyyy-MM-dd HH-mm-ss.wav`) |
+| `FT_RecordingStatus` | 568 | `int state` (0 count-in, 1 recording, 2 stopped, 3 failed); `int source`; `uint sampleRate`; `int channels`; `ulong framesWritten` (@16); `double elapsedSeconds` (@24); `float peak`; `uint droppedFrames`; `int lastError, reserved`; `wchar_t filePath[260]` (@48, C# `fixed char[260]`) |
+
+Functions: `FT_JamConfigure(const FT_JamConfig*)`, `FT_JamStart()`, `FT_JamStop()`, `FT_JamGetStatus(FT_JamStatus*)`, `FT_StartRecording(const FT_RecordingRequest*, int32_t* id)`, `FT_StopRecording(int32_t)`, `FT_GetRecordingStatus(int32_t, FT_RecordingStatus*)`, `FT_GetAppSpectrum(const wchar_t* appId, float* bins, int32_t binCount)` (binCount 1..256, recommended `FT_SPECTRUM_BINS` = 48; values 0..1 = dBFS mapped from [-90,0]; call at ≤ 30 fps only while the panel is open — capture stops 2 s after the last call), `FT_SetSleepFade(float gain01)` (1 = off). All return `FT_RESULT`; none invoke callbacks.
+Engine-internal layout: portable DSP in `src/FineTune.Engine/jam/` (namespace `ft::jam`: `NoiseGate`, `FreeverbReverb`, `Ducker`, `Metronome`, `YinPitchDetector`, `SpectrumAnalyzer`, `WavWriter`, `JamDspChain`, `RtPointerSlot`, `GainLinks`), Windows parts `JamSession`, `CaptureEndpoint`, `RecordingManager`, `SpectrumService`. Link libs add `shell32` (Music known folder).
+Internal umbrella: `src/FineTune.Engine/src/EngineV2Api.h` includes the whole v2 surface (portable headers always, Windows ones under `_WIN32`), defines `ft::jam::SpectrumHub` (= `SpectrumService`) and `ft::jam::SleepFade` (`set(float)` clamps [0,1], non-finite → 1; `get()`; `active()`; backed by `GainLinks::sleepFade()`). Enum values: `FT_JamChannelMode` 0 mono-L/1 mono-R/2 stereo/3 mono-sum; `FT_JamState` 0 stopped/1 running/2 error; `FT_RecordingSource` 0 jam input/1 jam backing/2 jam mix/3 app; `FT_RecordingState` 0 count-in/1 recording/2 stopped/3 failed. Layouts verified identical on x64 and ARM64 (`clang++`/`aarch64-w64-mingw32-clang++` static_asserts). Changing any v2 struct requires bumping `FT_ENGINE_ABI_VERSION` and the managed mirror together.
+
+## Core features v2 (scenes / jam room / recorder / sleep timer / spectrum) — Core-features agent, 2026-12-06
+- Full API: `docs/CORE_API_V2.md`. settings.json schema **v13** (additive: `scenes`, `activeScene`, `jamRoom`, `recorder`, `sleepTimer`, `appSettings.seedColor`, `appSettings.translucentBackground`); `SettingsMigrator` chains v10→v11→v12→v13.
+- `IAudioEngine` gained the ABI-2 methods as **default interface methods** (return `Unsupported`/false/0), so `NativeAudioEngine` keeps compiling; it should override them with the FT_* v2 exports. Managed enums use the native numbering (`JamInputChannel` = FT_JamChannelMode, `RecordingSource` = FT_RecordingSource, `RecordingState` = FT_RecordingState). `JamStatus.BeatIndex` = `metronomeBar * beatsPerBar + metronomeBeat` (-1 when off); `RecordingStatus.Error` = `Fail` when `lastError != 0`.
+- Recording count-in is engine-side (`RecordingRequest.CountInBars`); `RecordingService` always passes an explicit file path.
+- New Core services are UI-thread affine and use `IClock` + `IDispatcher` (repeating ticks via internal `ClockTicker`): `SceneManager`, `JamRoomService`, `RecordingService`, `SleepTimerService`, `SpectrumService`. `UrlHandler(controller, ISceneController?)` adds `finetune://scene?name=`.

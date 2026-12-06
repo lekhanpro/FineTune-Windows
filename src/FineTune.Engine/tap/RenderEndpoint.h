@@ -51,6 +51,8 @@ public:
     bool lowLatency() const { return lowLatency_; }
     bool failed() const { return failed_.load(std::memory_order_acquire); }
     bool running() const { return thread_.joinable(); }
+    /// Estimated output latency (ring fill target + device buffer) in ms, valid after open().
+    double latencyMs() const { return latencyMs_; }
 
     /// Channel adaptation + sample conversion of `frames` source frames into a device
     /// buffer (pure; unit-testable). `fmt` must be valid.
@@ -71,6 +73,7 @@ private:
     std::vector<float> scratch_;
     wasapi::FormatSummary format_;
     uint32_t bufferFrames_ = 0;
+    double latencyMs_ = 0.0;
     int sourceChannels_ = 2;
     bool lowLatency_ = false;
     std::atomic<bool> failed_{false};

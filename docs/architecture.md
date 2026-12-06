@@ -249,6 +249,58 @@ sequenceDiagram
   events that view models marshal to the UI dispatcher.
 - VU meters poll `FT_GetAppPeak` / `FT_GetDevicePeak` at 30 fps only while the popup is visible.
 
+## 7a. Data flow: Jam Room and recording (ABI v2)
+
+The Jam Room, the per-app recorder, the spectrum analyser and the sleep timer are additive ABI
+version 2 features (`FT_GetAbiVersion() == 2`). They work in both tiers: the backing track and
+per-app recordings use `tap::ProcessLoopbackTap`, which needs no driver.
+
+```mermaid
+flowchart LR
+    subgraph App["FineTune.App / FineTune.Core (UI thread)"]
+        VM["JamRoomViewModel<br/>(Input, Backing, Metronome,<br/>Tuner, RecordBar)"] --> JS["JamRoomService<br/>settings.jamRoom"]
+        RV["RecorderViewModel"] --> RS["RecordingService<br/>settings.recorder"]
+        JS --> RS
+    end
+    JS -- "FT_JamConfigure / Start / Stop<br/>FT_JamGetStatus (polled every 33 ms)" --> W
+    RS -- "FT_StartRecording / StopRecording<br/>FT_GetRecordingStatus" --> W
+    subgraph Engine["FineTune.Engine"]
+        W["Engine worker (MTA)<br/>JamSession, RecordingManager"]
+        Cap["Capture RT thread<br/>CaptureEndpoint → JamDspChain:<br/>channel, gain, gate, EQ, reverb,<br/>monitor level + metronome, limiter"]
+        Mon["Monitor render<br/>(RenderEndpoint, min period)"]
+        Back["Backing RT thread<br/>ProcessLoopbackTap<br/>level × mute × duck"]
+        Ana["Analysis thread (20 ms)<br/>YIN tuner"]
+        Wr["Writer thread (20 ms)<br/>WavWriter, 32-bit float"]
+        Cap -- "SPSC ring" --> Mon
+        Cap -- "tuner ring" --> Ana
+        Cap -- "duck sidechain (atomic)" --> Back
+        Cap -- "input sink ring" --> Wr
+        Back -- "backing / mix sink ring" --> Wr
+    end
+    Wr --> File["%USERPROFILE%\Music\FineTune Jams\*.wav"]
+```
+
+- **Control**: `JamRoomService` turns `settings.jamRoom` into an `FT_JamConfig`; every change is
+  re-sent with `FT_JamConfigure`, which updates DSP parameters live (atomics and the EQ's atomic
+  coefficient swap) and restarts only the streams whose device or channel changed.
+- **Status**: `JamRoomService` polls `FT_JamGetStatus` every 33 ms (input and output peaks,
+  latency, metronome beat index, tuner Hz / note / cents / confidence) while the room runs. Latency above 30 ms shows
+  the "use a wired device" tip.
+- **Backing ducking**: the capture thread computes the backing gain (level × mute × ducker
+  envelope, 50 ms attack / 400 ms release) and publishes it to `GainLinks::jamBackingGain()`; the
+  backing app's tap applies it in Tier A and the session-volume follower applies it in Tier B.
+- **Recording**: each recording owns SPSC rings filled by exactly one RT thread (jam capture,
+  jam backing, or an app's own process-loopback tap). A single writer thread drains them every
+  20 ms into `WavWriter` and rewrites the header every 2 s so an interrupted file stays playable.
+  No file I/O happens on an RT thread. `RecordingService` exposes the running recordings to the
+  header recording chip and the Jam record bar.
+- **Spectrum**: `FT_GetAppSpectrum` returns 48 log-spaced bins, taken post-EQ from the app's tap
+  in Tier A or from a process-loopback analyser in Tier B; `SpectrumService` polls it at 30 fps
+  only while the EQ panel is open.
+- **Sleep timer**: `SleepTimerService` drives `FT_SetSleepFade(gain)` during the final fade; the
+  engine stores it in `GainLinks::sleepFade()` (read by taps per packet) and re-applies session
+  volumes for Tier B and untapped apps.
+
 ## 8. Device priority state machine (summary)
 
 Owned by `AudioEngineCoordinator` (C#), driven by `FT_DEVEVT_*` events:

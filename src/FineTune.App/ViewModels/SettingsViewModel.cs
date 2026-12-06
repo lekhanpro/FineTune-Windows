@@ -14,18 +14,21 @@ using FineTune.Services;
 namespace FineTune.ViewModels;
 
 /// <summary>
-/// View model of the Settings window (spec §6 "Settings Window", 720 × 560, 5 tabs:
-/// General / Audio / Shortcuts / Updates / About). WinUI-free: it only talks to Core services,
-/// <see cref="GlobalHotkeyService"/> (suspended while a hotkey is being recorded) and
-/// <see cref="ILaunchAtLoginService"/>. THREADING: create and use on the UI thread.
+/// View model of the Settings window (spec §6 "Settings Window", 720 × 560; Material 3 redesign: navigation rail with
+/// General (incl. Appearance) / Audio (incl. Sleep Timer) / Shortcuts / Scenes / Jam Room (incl. Recordings) /
+/// Updates / About). WinUI-free: it only talks to Core services, <see cref="GlobalHotkeyService"/> (suspended while a
+/// hotkey is being recorded) and <see cref="ILaunchAtLoginService"/>. THREADING: create and use on the UI thread.
 /// </summary>
 /// <remarks>
 /// Construction (composition root, after <c>coord.Start()</c>):
 /// <code>
-/// var settingsVm = new SettingsViewModel(coord, shortcuts, hotkeys, login, updates, dispatcher);
+/// var settingsVm = new SettingsViewModel(coord, shortcuts, hotkeys, login, updates, dispatcher, scenes, jam, recorder, sleep);
 /// var window = new SettingsWindow(settingsVm); window.ShowAndActivate("general");
 /// </code>
-/// The view model can outlive its window (one instance for the app lifetime); call <see cref="Dispose"/> on exit.
+/// The v13 feature services are optional: without a <see cref="SceneManager"/> the Scenes page shows an
+/// "unavailable" state; without <see cref="JamRoomService"/> / <see cref="RecordingService"/> the defaults are written
+/// straight to settings.json. The view model can outlive its window (one instance for the app lifetime); call
+/// <see cref="Dispose"/> on exit.
 /// </remarks>
 public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 {
@@ -33,12 +36,37 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public const string OriginalRepositoryUrl = "https://github.com/ronitsingh10/FineTune";
     public const string WindowsPortRepositoryUrl = "https://github.com/lekhanpro/FineTune-Windows";
     public const string ReleasesUrl = "https://github.com/lekhanpro/FineTune-Windows/releases";
+    public const string LicenseUrl = "https://github.com/ronitsingh10/FineTune/blob/main/LICENSE";
     public const string LicenseText = "GPL-3.0 · © 2026 Ronit Singh";
     public const string PortAttributionText = "Windows port © 2026 FineTune for Windows contributors (lekhanpro/FineTune-Windows). Derived from FineTune by Ronit Singh.";
+    public const string WarrantyText = "FineTune is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License, version 3 or later. It comes with ABSOLUTELY NO WARRANTY.";
     public const string SinkSetupExecutableName = "FineTuneSinkSetup.exe";
 
-    /// <summary>Navigation tags of the 5 tabs (also accepted by <c>SettingsWindow.NavigateTo</c>).</summary>
-    public static IReadOnlyList<string> TabTags { get; } = new[] { "general", "audio", "shortcuts", "updates", "about" };
+    /// <summary>First year of the upstream copyright line ("© 2026 Ronit Singh" / "© 2026-2028 Ronit Singh").</summary>
+    public const int CopyrightStartYear = 2026;
+
+    /// <summary>Navigation tags of the pages, in rail order (also accepted by <c>SettingsWindow.NavigateTo</c>).</summary>
+    public static IReadOnlyList<string> TabTags { get; } = new[] { "general", "audio", "shortcuts", "scenes", "jam", "updates", "about" };
+
+    /// <summary>
+    /// Maps a caller tag (including aliases such as "appearance", "sleep" or "recordings") to a page tag of
+    /// <see cref="TabTags"/>; unknown / empty tags map to "general".
+    /// </summary>
+    public static string ResolveTabTag(string? tag)
+    {
+        string t = (tag ?? string.Empty).Trim().ToLowerInvariant();
+        return t switch
+        {
+            "" => TabTags[0],
+            "appearance" or "theme" or "color" or "colour" => "general",
+            "sleep" or "sleeptimer" or "sleep-timer" or "volume" => "audio",
+            "hotkeys" or "keys" or "mediakeys" or "media-keys" => "shortcuts",
+            "scene" => "scenes",
+            "jamroom" or "jam-room" or "recordings" or "recorder" or "recording" => "jam",
+            "update" => "updates",
+            _ => TabTags.Contains(t) ? t : TabTags[0],
+        };
+    }
 
     private const int ErrorCancelled = 1223; // ERROR_CANCELLED (UAC prompt declined)
 
@@ -49,10 +77,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly ILaunchAtLoginService _launchAtLogin;
     private readonly UpdateCoordinator _updates;
     private readonly IDispatcher _dispatcher;
+    private readonly SceneManager? _scenes;
+    private readonly JamRoomService? _jam;
+    private readonly RecordingService? _recorder;
+    private readonly SleepTimerService? _sleep;
     private readonly Dictionary<ShortcutAction, HotkeyRowViewModel> _rowsByAction = new();
     private int _recordingDepth;
     private bool _disposed;
     private string? _sinkSetupPathOverride;
+    private double? _polledAlertVolume;
 
     public SettingsViewModel(
         AudioEngineCoordinator coordinator,
@@ -60,7 +93,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         GlobalHotkeyService? hotkeys,
         ILaunchAtLoginService launchAtLogin,
         UpdateCoordinator updates,
-        IDispatcher dispatcher)
+        IDispatcher dispatcher,
+        SceneManager? scenes = null,
+        JamRoomService? jam = null,
+        RecordingService? recorder = null,
+        SleepTimerService? sleep = null)
     {
         _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
         _settings = coordinator.Settings;
@@ -69,6 +106,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _launchAtLogin = launchAtLogin ?? throw new ArgumentNullException(nameof(launchAtLogin));
         _updates = updates ?? throw new ArgumentNullException(nameof(updates));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        _scenes = scenes;
+        _jam = jam;
+        _recorder = recorder;
+        _sleep = sleep;
 
         foreach (var action in ShortcutActionExtensions.All)
         {
@@ -84,10 +125,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _shortcuts.BindingsChanged += OnBindingsChanged;
         if (_hotkeys is not null) _hotkeys.RegistrationChanged += OnHotkeyRegistrationChanged;
         _updates.PropertyChanged += OnUpdatesPropertyChanged;
+
+        InitializeScenes();
+        InitializeFeatures();
     }
 
     /// <summary>Raised when Settings asks to show a message the view should surface (non-fatal errors).</summary>
     public event EventHandler<string>? ErrorOccurred;
+
+    private void ReportError(string message) => ErrorOccurred?.Invoke(this, message);
 
     // ================================================================== General
 
@@ -100,32 +146,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             if (value == _launchAtLogin.IsEnabled && value == _settings.AppSettings.LaunchAtLogin) return;
             bool ok = _launchAtLogin.SetEnabled(value);
             if (ok) _settings.Update(s => s.AppSettings.LaunchAtLogin = value);
-            else ErrorOccurred?.Invoke(this, "FineTune could not update the Windows startup entry.");
+            else ReportError("FineTune could not update the Windows startup entry.");
             OnPropertyChanged();
-        }
-    }
-
-    public AppearanceMode Appearance
-    {
-        get => _settings.AppSettings.Appearance;
-        set
-        {
-            if (value == _settings.AppSettings.Appearance) return;
-            _settings.Update(s => s.AppSettings.Appearance = value);
-            RaiseAppearance();
-        }
-    }
-
-    public IReadOnlyList<AppearanceMode> AppearanceModes => AppearanceModeExtensions.All;
-
-    /// <summary>Index into <see cref="AppearanceModes"/> for the System / Light / Dark tile picker.</summary>
-    public int AppearanceIndex
-    {
-        get => IndexOf(AppearanceModeExtensions.All, Appearance);
-        set
-        {
-            if (value >= 0 && value < AppearanceModeExtensions.All.Count) Appearance = AppearanceModeExtensions.All[value];
-            else RestoreSelection(nameof(AppearanceIndex));
         }
     }
 
@@ -154,7 +176,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Index into <see cref="IconStyles"/> for the 5-way segmented control.</summary>
+    /// <summary>Index into <see cref="IconStyles"/> for the 5-way connected button group.</summary>
     public int IconStyleIndex
     {
         get => IndexOf(MenuBarIconStyleExtensions.All, IconStyle);
@@ -165,41 +187,26 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
     }
 
-    public IReadOnlyList<PopupSize> PopupSizes => PopupSizeExtensions.All;
-
-    public PopupSize PopupSize
-    {
-        get => _settings.AppSettings.PopupSize;
-        set
-        {
-            if (value == _settings.AppSettings.PopupSize) return;
-            _settings.Update(s => s.AppSettings.PopupSize = value);
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(PopupSizeIndex));
-        }
-    }
-
-    /// <summary>Index into <see cref="PopupSizes"/> for the Compact / Comfortable / Spacious tiles.</summary>
-    public int PopupSizeIndex
-    {
-        get => IndexOf(PopupSizeExtensions.All, PopupSize);
-        set
-        {
-            if (value >= 0 && value < PopupSizeExtensions.All.Count) PopupSize = PopupSizeExtensions.All[value];
-            else RestoreSelection(nameof(PopupSizeIndex));
-        }
-    }
-
-    /// <summary>"Reset All Settings" (after the confirmation dialog): defaults, hotkeys reloaded, startup entry removed.</summary>
+    /// <summary>
+    /// "Reset All Settings" (after the confirmation dialog). <see cref="SettingsManager.ResetToDefaults"/> replaces the whole
+    /// settings.json with defaults — app volumes, mutes, boosts, EQ, routing, pinned / ignored apps, device priorities,
+    /// hidden devices, icon overrides, AutoEQ selections and favourites, user EQ presets, shortcuts, preferences and the
+    /// v13 additions (scenes, Jam Room, recorder folder, sleep timer, seed colour). The coordinator and the scene manager
+    /// reload themselves via <see cref="SettingsManager.DataReplaced"/>; hotkeys are reloaded here and the startup entry
+    /// removed. A running sleep timer is cancelled so no fade from the old session keeps running.
+    /// </summary>
     public void ResetAllSettings()
     {
         bool wasLaunchAtLogin = _launchAtLogin.IsEnabled;
-        _settings.ResetToDefaults();                 // coordinator reloads itself via SettingsManager.DataReplaced
+        _sleep?.Cancel();
+        _settings.ResetToDefaults();                 // coordinator + scene manager reload via SettingsManager.DataReplaced
         _shortcuts.Reload();
         if (wasLaunchAtLogin && !_settings.AppSettings.LaunchAtLogin && !_launchAtLogin.SetEnabled(false))
-            ErrorOccurred?.Invoke(this, "FineTune could not remove the Windows startup entry.");
+            ReportError("FineTune could not remove the Windows startup entry.");
         _coordinator.SetMediaKeyControlEnabled(_settings.AppSettings.MediaKeyControlEnabled);
         foreach (var row in HotkeyRows) row.InfoMessage = null;
+        _polledAlertVolume = null;
+        RebuildSceneRows();
         RefreshAll();
     }
 
@@ -213,12 +220,21 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         {
             if (double.IsNaN(value)) return;
             double pct = Math.Clamp(Math.Round(value), AppSettings.MinDefaultNewAppVolume * 100.0, AppSettings.MaxDefaultNewAppVolume * 100.0);
-            if (Math.Abs(pct - DefaultNewAppVolumePercent) < 0.5) return;
+            if (Math.Abs(pct - DefaultNewAppVolumePercent) < 0.5)
+            {
+                // A typed value outside the range snaps back: make the bound controls re-read the clamped value.
+                if (Math.Abs(pct - value) > 0.001) RestoreSelection(nameof(DefaultNewAppVolumePercent));
+                return;
+            }
             _coordinator.SetDefaultNewAppVolume(pct / 100.0);
             OnPropertyChanged();
+            OnPropertyChanged(nameof(DefaultNewAppVolumeInt));
             OnPropertyChanged(nameof(DefaultNewAppVolumeText));
         }
     }
+
+    /// <summary>Integer view of <see cref="DefaultNewAppVolumePercent"/> for the editable percentage field.</summary>
+    public int DefaultNewAppVolumeInt => (int)DefaultNewAppVolumePercent;
 
     public string DefaultNewAppVolumeText => FormatPercent(DefaultNewAppVolumePercent);
 
@@ -246,42 +262,73 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Upstream description, plus the currently locked device when the lock is on.</summary>
     public string LockInputDeviceDetail
     {
         get
         {
-            if (!LockInputDevice) return "Windows may switch the input device when a new microphone connects.";
+            const string upstream = "Prevent auto-switching when devices connect";
+            if (!LockInputDevice) return upstream;
             string? name = _coordinator.FindDevice(DataFlow.Capture, _coordinator.LockedInputDeviceUid)?.Name
                            ?? _coordinator.DefaultInputDevice?.Name;
-            return name is null
-                ? "The current input device stays selected when new devices connect."
-                : $"Keeps “{name}” as the input device when new devices connect.";
+            return name is null ? upstream : $"{upstream} · Keeps “{name}”";
         }
     }
 
     /// <summary>Windows plays system sounds on the default output endpoint (no separate system-output device).</summary>
     public string SystemSoundsDeviceName => _coordinator.DefaultOutputDevice?.Name ?? "Windows default output";
 
-    public string SystemSoundsDetail =>
-        "Windows plays alerts and notification sounds on the default output device. Change it from the FineTune popup or Windows Sound settings.";
+    public string SystemSoundsDetail => "Where alerts and effects play";
+
+    public string SystemSoundsTooltip => "Windows plays system sounds on the default output device. Change it from the FineTune popup or Windows Sound settings.";
 
     /// <summary>Alert Volume (Windows System Sounds session), 0..100 %.</summary>
     public double AlertVolumePercent
     {
-        get => Math.Round(_coordinator.AlertVolume * 100.0);
+        get => Math.Round((_polledAlertVolume ?? _coordinator.AlertVolume) * 100.0);
         set
         {
             if (double.IsNaN(value)) return;
             double pct = Math.Clamp(Math.Round(value), 0, 100);
-            if (Math.Abs(pct - AlertVolumePercent) < 0.5) return;
+            if (Math.Abs(pct - AlertVolumePercent) < 0.5)
+            {
+                if (Math.Abs(pct - value) > 0.001) RestoreSelection(nameof(AlertVolumePercent));
+                return;
+            }
             var result = _coordinator.SetAlertVolume(pct / 100.0);
-            if (!result.IsSuccess()) ErrorOccurred?.Invoke(this, "Alert volume could not be changed: " + result.Describe());
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(AlertVolumeText));
+            if (result.IsSuccess()) _polledAlertVolume = null;
+            else ReportError("Alert volume could not be changed: " + result.Describe());
+            RaiseAlertVolume();
         }
     }
 
+    public int AlertVolumeInt => (int)AlertVolumePercent;
+
     public string AlertVolumeText => FormatPercent(AlertVolumePercent);
+
+    /// <summary>
+    /// Re-reads the System Sounds volume (upstream polls every 2 s while the Audio tab is visible, because the Windows
+    /// Volume Mixer can change it outside FineTune). Called by the window's 2 s timer.
+    /// </summary>
+    public void PollAlertVolume()
+    {
+        if (_disposed) return;
+        float? v;
+        try
+        {
+            v = _coordinator.Engine.GetSystemSoundsVolume();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or COMException or ObjectDisposedException)
+        {
+            return;
+        }
+        if (v is not { } value || float.IsNaN(value)) return;
+        double clamped = Math.Clamp(value, 0.0, 1.0);
+        double shown = _polledAlertVolume ?? _coordinator.AlertVolume;
+        if (Math.Abs(clamped - shown) < 0.004) return;
+        _polledAlertVolume = clamped;
+        RaiseAlertVolume();
+    }
 
     public bool IsFullDspAvailable => _coordinator.IsFullDspAvailable;
 
@@ -301,6 +348,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     /// <summary>Show "Locate setup…" + "Get driver package" when FineTuneSinkSetup.exe is not next to FineTune.</summary>
     public bool IsSinkSetupMissing => SinkSetupPath is null;
+
+    /// <summary>0 = Full DSP active, 1 = installed but restart needed, 2 = Driverless (drives the status icon colour).</summary>
+    public int SinkStatusLevel => _coordinator.IsFullDspAvailable ? 0 : _coordinator.IsVirtualSinkInstalled ? 1 : 2;
 
     public string SinkStatusTitle
     {
@@ -440,7 +490,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     // ================================================================== Shortcuts
 
-    /// <summary>Display names of <see cref="VolumeHotkeyStepExtensions.All"/> for the Volume Step dropdown.</summary>
+    /// <summary>Display names of <see cref="VolumeHotkeyStepExtensions.All"/> for the Volume Step menu.</summary>
     public IReadOnlyList<string> VolumeSteps { get; }
 
     public int VolumeStepIndex
@@ -453,8 +503,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             if (step == _settings.AppSettings.VolumeHotkeyStep) return;
             _coordinator.SetVolumeHotkeyStep(step);
             OnPropertyChanged();
+            OnPropertyChanged(nameof(VolumeStepText));
         }
     }
+
+    /// <summary>Current Volume Step ("Normal (6.25%)") for the menu button label.</summary>
+    public string VolumeStepText => _settings.AppSettings.VolumeHotkeyStep.DisplayName();
 
     public bool MediaKeyControlEnabled
     {
@@ -463,7 +517,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         {
             if (value == _settings.AppSettings.MediaKeyControlEnabled) return;
             var result = _coordinator.SetMediaKeyControlEnabled(value);
-            if (!result.IsSuccess()) ErrorOccurred?.Invoke(this, "Media key control: " + result.Describe());
+            if (!result.IsSuccess()) ReportError("Media key control: " + result.Describe());
             OnPropertyChanged();
             RaiseMediaKeyStatus();
         }
@@ -471,7 +525,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public bool IsMediaKeyHookActive => _coordinator.IsMediaKeyHookActive;
 
-    /// <summary>"Active" / "Not active" / "Off" indicator next to the Media Keys toggle.</summary>
+    /// <summary>"Active" / "Not active" / "Off" indicator under the Media Keys toggle.</summary>
     public string MediaKeyStatusText
     {
         get
@@ -485,6 +539,24 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     /// <summary>0 = off, 1 = active, 2 = enabled but hook not installed (warning).</summary>
     public int MediaKeyStatusLevel => !MediaKeyControlEnabled ? 0 : _coordinator.IsMediaKeyHookActive ? 1 : 2;
+
+    /// <summary>"Media keys offline" card (upstream MediaKeyOfflineCard): enabled but the keyboard hook is not installed.</summary>
+    public bool IsMediaKeyOffline => MediaKeyControlEnabled && !_coordinator.IsMediaKeyHookActive;
+
+    /// <summary>HUD Style is only meaningful (and only shown upstream) while Media Keys Control is on.</summary>
+    public bool IsHudStyleVisible => MediaKeyControlEnabled;
+
+    /// <summary>"Retry" on the offline card: removes and reinstalls the media-key keyboard hook.</summary>
+    [RelayCommand]
+    private void RetryMediaKeys()
+    {
+        if (!MediaKeyControlEnabled) return;
+        _coordinator.SetMediaKeyControlEnabled(false);
+        var result = _coordinator.SetMediaKeyControlEnabled(true);
+        if (!result.IsSuccess() || !_coordinator.IsMediaKeyHookActive)
+            ReportError("The media-key keyboard hook could not be reinstalled" + (result.IsSuccess() ? "." : ": " + result.Describe()));
+        RaiseMediaKeyStatus();
+    }
 
     public HudStyle HudStyle
     {
@@ -564,10 +636,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         if (displaced is { } other)
         {
-            row.InfoMessage = $"Moved from “{other.DisplayName()}”.";
-            row.IsInfoWarning = false;
             var otherRow = _rowsByAction[other];
-            otherRow.InfoMessage = $"Now used by “{action.DisplayName()}”.";
+            row.InfoMessage = $"Moved from “{otherRow.Title}”.";
+            row.IsInfoWarning = false;
+            otherRow.InfoMessage = $"Now used by “{row.Title}”.";
             otherRow.IsInfoWarning = true;
         }
         RefreshHotkeyRows();
@@ -606,7 +678,18 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Kept for callers of the earlier API: "Last checked: 5 minutes ago".</summary>
     public string LastCheckedText => "Last checked: " + _updates.LastCheckedDisplay;
+
+    /// <summary>Upstream "Last checked" row description: "Version 1.2.3 · 5 minutes ago" / "Version 1.2.3 · Never checked".</summary>
+    public string LastCheckedDetail
+    {
+        get
+        {
+            string relative = _updates.LastChecked is null ? "Never checked" : _updates.LastCheckedDisplay;
+            return $"Version {_updates.CurrentVersion} · {relative}";
+        }
+    }
 
     public string UpdateStatusText => _updates.StatusText;
 
@@ -666,21 +749,46 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private void InstallUpdateAndRestart() => _updates.InstallAndRestart();
 
     /// <summary>Re-evaluates "Last checked" (called by the window's 1-minute timer while it is open).</summary>
-    public void RefreshRelativeTime() => _updates.RefreshRelativeTime();
+    public void RefreshRelativeTime()
+    {
+        _updates.RefreshRelativeTime();
+        OnPropertyChanged(nameof(LastCheckedDetail));
+        RefreshSceneRelativeTimes();
+    }
 
     // ================================================================== About
 
     public string AppName => "FineTune";
 
-    public string VersionText => "Version " + _updates.CurrentVersion;
+    /// <summary>Upstream "Version {short} ({build})" line, e.g. "Version 1.2.0 (3f2a9c1)".</summary>
+    public string VersionText => $"Version {_updates.CurrentVersion} ({BuildNumber})";
 
-    public string BuildText
+    /// <summary>The build identifier: source revision of the informational version, else the file version.</summary>
+    public static string BuildNumber
     {
         get
         {
             var asm = Assembly.GetEntryAssembly() ?? typeof(SettingsViewModel).Assembly;
-            string info = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-                          ?? asm.GetName().Version?.ToString() ?? "1.0.0";
+            string? info = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+            if (!string.IsNullOrEmpty(info))
+            {
+                int plus = info.IndexOf('+', StringComparison.Ordinal);
+                if (plus >= 0 && plus < info.Length - 1)
+                {
+                    string rev = info[(plus + 1)..];
+                    return rev.Length > 7 && rev.All(Uri.IsHexDigit) ? rev[..7] : rev;
+                }
+            }
+            string? file = asm.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version;
+            return !string.IsNullOrEmpty(file) ? file : asm.GetName().Version?.ToString() ?? "1";
+        }
+    }
+
+    /// <summary>Extra line under the version: "x64 · Full DSP".</summary>
+    public string BuildText
+    {
+        get
+        {
             string arch = RuntimeInformation.ProcessArchitecture switch
             {
                 Architecture.Arm64 => "ARM64",
@@ -689,7 +797,19 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 var other => other.ToString(),
             };
             string engine = _coordinator.IsFullDspAvailable ? "Full DSP" : "Driverless";
-            return $"Build {info} · {arch} · {engine}";
+            return $"{arch} · {engine}";
+        }
+    }
+
+    /// <summary>"© 2026 Ronit Singh" or "© 2026-{current year} Ronit Singh" (upstream footer).</summary>
+    public static string CopyrightText
+    {
+        get
+        {
+            int year = DateTime.Now.Year;
+            return year > CopyrightStartYear
+                ? $"© {CopyrightStartYear}-{year} Ronit Singh"
+                : $"© {CopyrightStartYear} Ronit Singh";
         }
     }
 
@@ -697,12 +817,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public string PortAttribution => PortAttributionText;
 
+    public string Warranty => WarrantyText;
+
     // ================================================================== lifecycle
 
     /// <summary>Re-raises every property (after Reset or when the window is reopened).</summary>
     public void RefreshAll()
     {
         RefreshHotkeyRows();
+        RefreshSceneRows();
         OnPropertyChanged(string.Empty);
     }
 
@@ -726,6 +849,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _shortcuts.BindingsChanged -= OnBindingsChanged;
         if (_hotkeys is not null) _hotkeys.RegistrationChanged -= OnHotkeyRegistrationChanged;
         _updates.PropertyChanged -= OnUpdatesPropertyChanged;
+        DisposeScenes();
+        DisposeFeatures();
     }
 
     // ================================================================== change propagation
@@ -738,19 +863,21 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowDeviceDisconnectAlerts));
         OnPropertyChanged(nameof(IconStyle));
         OnPropertyChanged(nameof(IconStyleIndex));
-        OnPropertyChanged(nameof(PopupSize));
-        OnPropertyChanged(nameof(PopupSizeIndex));
         OnPropertyChanged(nameof(HudStyleIndex));
         OnPropertyChanged(nameof(DefaultNewAppVolumePercent));
+        OnPropertyChanged(nameof(DefaultNewAppVolumeInt));
         OnPropertyChanged(nameof(DefaultNewAppVolumeText));
         OnPropertyChanged(nameof(LoudnessEnabled));
         OnPropertyChanged(nameof(LockInputDevice));
         OnPropertyChanged(nameof(LockInputDeviceDetail));
         OnPropertyChanged(nameof(VolumeStepIndex));
+        OnPropertyChanged(nameof(VolumeStepText));
         OnPropertyChanged(nameof(MediaKeyControlEnabled));
         OnPropertyChanged(nameof(HudStyle));
         OnPropertyChanged(nameof(AutomaticUpdatesEnabled));
+        OnPropertyChanged(nameof(LastCheckedDetail));
         RaiseMediaKeyStatus();
+        RaiseFeatureSettings();
     });
 
     private void OnCoordinatorPropertyChanged(object? sender, PropertyChangedEventArgs e) => _dispatcher.Run(() =>
@@ -759,8 +886,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         switch (e.PropertyName)
         {
             case nameof(AudioEngineCoordinator.AlertVolume):
-                OnPropertyChanged(nameof(AlertVolumePercent));
-                OnPropertyChanged(nameof(AlertVolumeText));
+                _polledAlertVolume = null;
+                RaiseAlertVolume();
                 break;
             case nameof(AudioEngineCoordinator.IsMediaKeyHookActive):
                 RaiseMediaKeyStatus();
@@ -773,10 +900,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             case nameof(AudioEngineCoordinator.DefaultOutputDevice):
             case nameof(AudioEngineCoordinator.DefaultOutputDeviceUid):
                 OnPropertyChanged(nameof(SystemSoundsDeviceName));
+                RaiseDeviceNames();
                 break;
             case nameof(AudioEngineCoordinator.DefaultInputDevice):
             case nameof(AudioEngineCoordinator.DefaultInputDeviceUid):
                 OnPropertyChanged(nameof(LockInputDeviceDetail));
+                RaiseDeviceNames();
                 break;
             case null:
             case "":
@@ -803,6 +932,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             case nameof(UpdateCoordinator.LastCheckedDisplay):
             case nameof(UpdateCoordinator.LastChecked):
                 OnPropertyChanged(nameof(LastCheckedText));
+                OnPropertyChanged(nameof(LastCheckedDetail));
                 break;
             case nameof(UpdateCoordinator.DownloadProgress):
                 OnPropertyChanged(nameof(DownloadProgress));
@@ -816,10 +946,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
     });
 
-    private void RaiseAppearance()
+    private void RaiseAlertVolume()
     {
-        OnPropertyChanged(nameof(Appearance));
-        OnPropertyChanged(nameof(AppearanceIndex));
+        OnPropertyChanged(nameof(AlertVolumePercent));
+        OnPropertyChanged(nameof(AlertVolumeInt));
+        OnPropertyChanged(nameof(AlertVolumeText));
     }
 
     private void RaiseMediaKeyStatus()
@@ -827,6 +958,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsMediaKeyHookActive));
         OnPropertyChanged(nameof(MediaKeyStatusText));
         OnPropertyChanged(nameof(MediaKeyStatusLevel));
+        OnPropertyChanged(nameof(IsMediaKeyOffline));
+        OnPropertyChanged(nameof(IsHudStyleVisible));
     }
 
     private void RaiseSinkStatus()
@@ -834,6 +967,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsFullDspAvailable));
         OnPropertyChanged(nameof(IsDriverlessMode));
         OnPropertyChanged(nameof(IsVirtualSinkInstalled));
+        OnPropertyChanged(nameof(SinkStatusLevel));
         OnPropertyChanged(nameof(SinkStatusTitle));
         OnPropertyChanged(nameof(SinkStatusDetail));
         OnPropertyChanged(nameof(CanInstallSink));
@@ -847,6 +981,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(UpdateStatusText));
         OnPropertyChanged(nameof(LastCheckedText));
+        OnPropertyChanged(nameof(LastCheckedDetail));
         OnPropertyChanged(nameof(IsUpdateSupported));
         OnPropertyChanged(nameof(IsUpdateNotSupported));
         OnPropertyChanged(nameof(IsUpdateBusy));
@@ -892,9 +1027,21 @@ public sealed partial class HotkeyRowViewModel : ObservableObject
 
     public ShortcutAction Action { get; }
 
-    public string Title => Action.DisplayName();
+    /// <summary>Upstream row title ("App Mute" for the mute toggle; persistence keys are unchanged).</summary>
+    public string Title => Action == ShortcutAction.FrontmostAppMuteToggle ? "App Mute" : Action.DisplayName();
 
-    public string Subtitle => Action.SupportsKeyRepeat()
+    /// <summary>Upstream description (ShortcutsTab.description(for:)), with Windows wording.</summary>
+    public string Subtitle => Action switch
+    {
+        ShortcutAction.TogglePopup => "Show or hide the FineTune popup",
+        ShortcutAction.FrontmostAppVolumeUp => "Raise volume for the app playing audio",
+        ShortcutAction.FrontmostAppVolumeDown => "Lower volume for the app playing audio",
+        ShortcutAction.FrontmostAppMuteToggle => "Mute or unmute the app playing audio",
+        _ => Action.DisplayName(),
+    };
+
+    /// <summary>Extra hint shown as the row tooltip.</summary>
+    public string Hint => Action.SupportsKeyRepeat()
         ? "Hold to repeat"
         : Action == ShortcutAction.TogglePopup ? "Works over fullscreen apps" : "Targets the app you are using";
 

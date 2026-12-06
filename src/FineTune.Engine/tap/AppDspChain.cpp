@@ -22,7 +22,7 @@ AppDspChain::AppDspChain()
       targetVolume_(1.0f), deviceSoftwareGain_(1.0f), routingMode_(FT_ROUTE_SINGLE), muted_(false),
       stereoLeft_(0), stereoRight_(1), pendingCrossfade_(-1), pendingCrossfadeMs_(0.0f), observer_(nullptr),
       observerUser_(nullptr), peak_(0.0f), nanRecoveries_(0), appSliderGain_(1.0), deviceVolume_(1.0),
-      currentVolume_(1.0), rampCoefficient_(1.0) {}
+      currentVolume_(1.0), rampCoefficient_(1.0), postGain_(1.0f), currentPostGain_(1.0) {}
 
 void AppDspChain::prepare(double sampleRate, int inChannels, int outChannels, int maxFramesPerChunk) {
     sampleRate_ = sampleRate > 0.0 ? sampleRate : 48000.0;
@@ -41,6 +41,7 @@ void AppDspChain::prepare(double sampleRate, int inChannels, int outChannels, in
     loudnessComp_.prepare(sampleRate_, outChannels_);
 
     currentVolume_ = effectiveTargetVolume();
+    currentPostGain_ = postGain_.load(std::memory_order_relaxed);
     peak_.store(0.0f, std::memory_order_relaxed);
     pendingCrossfade_.store(-1, std::memory_order_relaxed);
 }
@@ -207,6 +208,24 @@ void AppDspChain::processChunk(const float* in, float* out, int frames) {
     // ---- Stage 6: soft limiter ----
     dsp::SoftLimiter::process(out, total);
     notify(DspStage::SoftLimiter, out, frames);
+
+    // Post-DSP multiplier (sleep fade / Jam Room backing level): ramped, bypassed at unity.
+    const double postTarget = postGain_.load(std::memory_order_relaxed);
+    if (postTarget != 1.0 || currentPostGain_ != 1.0) {
+        for (int f = 0; f < frames; ++f) {
+            currentPostGain_ += rampCoefficient_ * (postTarget - currentPostGain_);
+            if (std::fabs(currentPostGain_ - postTarget) < 1e-6) currentPostGain_ = postTarget;
+            const float g = static_cast<float>(currentPostGain_);
+            float* frame = out + static_cast<size_t>(f) * outChannels_;
+            for (int c = 0; c < outChannels_; ++c) frame[c] *= g;
+        }
+    }
+}
+
+void AppDspChain::setPostGain(float linear) {
+    if (!std::isfinite(linear) || linear < 0.0f) linear = 0.0f;
+    if (linear > 1.0f) linear = 1.0f;
+    postGain_.store(linear, std::memory_order_relaxed);
 }
 
 void AppDspChain::stage1(const float* in, float* out, int frames, float inputPeak) {

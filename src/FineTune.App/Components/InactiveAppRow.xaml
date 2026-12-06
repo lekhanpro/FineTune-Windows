@@ -2,9 +2,10 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
 <!--
-  Pinned app that is not running (spec §6 Apps Section, Normal Mode): dimmed identity (icon + name) with a
-  "Not running" state badge, but every control stays live so volume, mute, boost, routing and EQ can be configured
-  before the app launches. Same column layout as AppRow (the VU column is kept empty so rows align).
+  Pinned app that is not running (spec §6 Apps Section, Normal Mode; upstream InactiveAppRow), Material 3 Expressive.
+  The whole header (meter, icon, name, every control) sits at 0.6 opacity; the inline EQ panel inside the same card
+  is not dimmed. Every control stays live so volume, mute, boost, routing and EQ can be configured before launch.
+  Same columns as AppRow (VU meter at level 0, plain icon, "Not running" chip, empty overflow column) so rows align.
 -->
 <UserControl
     x:Class="FineTune.Components.InactiveAppRow"
@@ -12,20 +13,25 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:c="using:FineTune.Components"
     xmlns:ds="using:FineTune.DesignSystem"
+    xmlns:m3="using:FineTune.Material"
     IsTabStop="False"
     HorizontalAlignment="Stretch"
     HorizontalContentAlignment="Stretch">
 
-    <StackPanel Spacing="4">
-        <Border
-            x:Name="RowSurface"
-            Style="{StaticResource FineTuneRowBorderStyle}"
-            ds:RowHover.IsEnabled="True"
-            ds:RowHover.IsHighlighted="{x:Bind ViewModel.IsKeyboardFocused, Mode=OneWay, FallbackValue=False}"
-            Tapped="OnRowTapped">
-            <Grid ColumnSpacing="6">
+    <Border
+        x:Name="RowSurface"
+        Padding="6,4,6,4"
+        BorderThickness="2"
+        CornerRadius="{StaticResource M3ShapeRow}"
+        Tapped="OnRowTapped">
+        <StackPanel Spacing="8">
+            <Grid
+                x:Name="HeaderGrid"
+                ColumnSpacing="4"
+                MinHeight="40"
+                Opacity="{x:Bind ViewModel.RowOpacity, Mode=OneWay, FallbackValue=1}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -34,52 +40,60 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="32" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Column 0: VU column kept empty (no audio while the app is not running). -->
+                <!-- Level always 0 (not running); the muted colour still shows when silent. -->
+                <c:VUMeter
+                    Grid.Column="0"
+                    VerticalAlignment="Center"
+                    Meter="{x:Bind ViewModel.Meter, Mode=OneWay}"
+                    IsMuted="{x:Bind ViewModel.IsSilent, Mode=OneWay, FallbackValue=False}" />
 
+                <!-- Plain icon (not a button, upstream). -->
                 <Grid
                     Grid.Column="1"
-                    Width="{StaticResource FineTuneRowButtonSize}"
-                    Height="{StaticResource FineTuneRowButtonSize}"
+                    Width="32"
+                    Height="32"
                     VerticalAlignment="Center"
-                    Opacity="{x:Bind ViewModel.RowOpacity, Mode=OneWay, FallbackValue=1}">
+                    IsHitTestVisible="False">
                     <Image
                         x:Name="IconImage"
-                        Width="{StaticResource FineTuneAppIconSize}"
-                        Height="{StaticResource FineTuneAppIconSize}"
+                        Width="24"
+                        Height="24"
                         Stretch="Uniform"
                         Visibility="Collapsed" />
-                    <TextBlock x:Name="IconFallback" Style="{StaticResource FineTuneGlyphTextStyle}" FontSize="16" />
+                    <m3:MaterialIcon x:Name="IconFallback" Size="20" Foreground="{ThemeResource M3OnSurfaceVariant}" />
                 </Grid>
 
-                <StackPanel
-                    Grid.Column="2"
-                    VerticalAlignment="Center"
-                    Opacity="{x:Bind ViewModel.RowOpacity, Mode=OneWay, FallbackValue=1}">
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
                     <TextBlock
-                        Style="{StaticResource FineTuneRowTitleTextStyle}"
-                        Text="{x:Bind ViewModel.DisplayName, Mode=OneWay}"
-                        ToolTipService.ToolTip="{x:Bind ViewModel.DisplayName, Mode=OneWay}" />
+                        x:Name="NameText"
+                        Style="{StaticResource M3BodyMedium}"
+                        Foreground="{ThemeResource M3OnSurface}"
+                        TextWrapping="NoWrap"
+                        MaxLines="1"
+                        Text="{x:Bind ViewModel.DisplayName, Mode=OneWay}" />
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <Border
-                            Padding="5,0,5,1"
+                            Padding="6,0,6,1"
                             VerticalAlignment="Center"
-                            CornerRadius="{StaticResource FineTuneCapsuleCornerRadius}"
-                            Background="{ThemeResource FineTuneBadgeBrush}"
-                            BorderBrush="{ThemeResource FineTuneHairlineBrush}"
-                            BorderThickness="1"
+                            CornerRadius="{StaticResource M3ShapeExtraSmall}"
+                            Background="{ThemeResource M3SurfaceContainerHighest}"
                             Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.HasStatusText), Mode=OneWay, FallbackValue=Collapsed}">
                             <TextBlock
-                                FontSize="10"
-                                Foreground="{ThemeResource FineTuneTextSecondaryBrush}"
+                                Style="{StaticResource M3LabelSmall}"
+                                Foreground="{ThemeResource M3OnSurfaceVariant}"
                                 Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" />
                         </Border>
                         <TextBlock
+                            x:Name="SubtitleText"
                             VerticalAlignment="Center"
-                            Style="{StaticResource FineTuneRowSubtitleTextStyle}"
+                            Style="{StaticResource M3LabelSmall}"
+                            Foreground="{ThemeResource M3OnSurfaceVariant}"
+                            TextWrapping="NoWrap"
+                            MaxLines="1"
                             Text="{x:Bind ViewModel.RoutingSubtitle, Mode=OneWay}"
-                            ToolTipService.ToolTip="{x:Bind ViewModel.RoutingSubtitle, Mode=OneWay}"
                             Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.HasRoutingSubtitle), Mode=OneWay, FallbackValue=Collapsed}" />
                     </StackPanel>
                 </StackPanel>
@@ -87,18 +101,18 @@
                 <c:MuteButton
                     Grid.Column="3"
                     VerticalAlignment="Center"
-                    IsMuted="{x:Bind ViewModel.IsMuted, Mode=OneWay, FallbackValue=False}"
+                    IsMuted="{x:Bind ViewModel.IsSilent, Mode=OneWay, FallbackValue=False}"
                     Volume="{x:Bind ViewModel.Volume, Mode=OneWay, FallbackValue=1}"
                     Command="{x:Bind ViewModel.ToggleMuteCommand, Mode=OneWay}" />
 
                 <c:LiquidGlassSlider
+                    x:Name="VolumeSlider"
                     Grid.Column="4"
                     VerticalAlignment="Center"
-                    Width="{StaticResource FineTuneRowSliderWidth}"
                     Minimum="0"
                     Maximum="1"
                     Value="{x:Bind ViewModel.Volume, Mode=TwoWay}"
-                    IsMuted="{x:Bind ViewModel.IsMuted, Mode=OneWay, FallbackValue=False}"
+                    IsMuted="{x:Bind ViewModel.IsSilent, Mode=OneWay, FallbackValue=False}"
                     AutomationProperties.Name="{x:Bind ViewModel.DisplayName, Mode=OneWay}"
                     DragStarted="OnVolumeDragStarted"
                     DragCompleted="OnVolumeDragCompleted" />
@@ -110,7 +124,8 @@
                     Maximum="100"
                     Percent="{x:Bind ViewModel.VolumePercent, Mode=OneWay, FallbackValue=0}"
                     DisplayText="{x:Bind ViewModel.PercentText, Mode=OneWay}"
-                    IsMuted="{x:Bind ViewModel.IsMuted, Mode=OneWay, FallbackValue=False}"
+                    IsMuted="{x:Bind ViewModel.IsSilent, Mode=OneWay, FallbackValue=False}"
+                    IsKeyboardEntry="{x:Bind ViewModel.HasDigitBuffer, Mode=OneWay, FallbackValue=False}"
                     PercentCommitted="OnPercentCommitted" />
 
                 <c:BoostChevrons
@@ -126,21 +141,25 @@
                     VerticalAlignment="Center"
                     ViewModel="{x:Bind ViewModel.DevicePicker, Mode=OneWay}" />
 
-                <Button
+                <m3:M3IconButton
+                    x:Name="EQButton"
                     Grid.Column="8"
                     VerticalAlignment="Center"
-                    Style="{StaticResource FineTuneIconButtonStyle}"
-                    Content="{x:Bind ViewModel.EQToggleGlyph, Mode=OneWay}"
-                    Command="{x:Bind ViewModel.ToggleEQCommand, Mode=OneWay}"
-                    ToolTipService.ToolTip="{x:Bind ViewModel.EQToolTip, Mode=OneWay}"
-                    AutomationProperties.Name="{x:Bind ViewModel.EQToolTip, Mode=OneWay}" />
-            </Grid>
-        </Border>
+                    ButtonSize="32"
+                    IconSize="20"
+                    Glyph="{x:Bind ViewModel.EQToggleGlyph, Mode=OneWay}"
+                    Label="{x:Bind ViewModel.EQToolTip, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.ToggleEQCommand, Mode=OneWay}" />
 
-        <c:EQPanel
-            x:Name="EQHost"
-            x:Load="{x:Bind ViewModel.IsEQExpanded, Mode=OneWay}"
-            Margin="8,0,8,4"
-            ViewModel="{x:Bind ViewModel.EQ, Mode=OneWay}" />
-    </StackPanel>
+                <!-- Column 9: AppRow's overflow column, kept empty so the controls line up. -->
+            </Grid>
+
+            <c:EQPanel
+                x:Name="EQHost"
+                x:Load="{x:Bind ViewModel.IsEQExpanded, Mode=OneWay}"
+                Margin="0,0,0,4"
+                Loaded="OnExpandedContentLoaded"
+                ViewModel="{x:Bind ViewModel.EQ, Mode=OneWay}" />
+        </StackPanel>
+    </Border>
 </UserControl>

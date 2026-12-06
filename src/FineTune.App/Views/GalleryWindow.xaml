@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
+<!--
+    Debug gallery (launched with the gallery switch, also captured by the screenshot mode): every Material control
+    (M3Slider, M3VerticalSlider, M3Switch, M3Button, M3IconButton, M3SegmentedButtonGroup, M3Card, M3Chip, M3Fab,
+    M3LoadingIndicator, M3WavyProgress, M3NavigationRail, M3Menu, M3Dialog, M3Tooltip) in light and dark side by
+    side, with seed / scheme variant / contrast pickers that drive ThemeService for both halves.
+-->
+<Window
+    x:Class="FineTune.Views.GalleryWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:m3="using:FineTune.Material"
+    xmlns:views="using:FineTune.Views"
+    Title="FineTune · Material gallery">
+
+    <Grid x:Name="WindowRoot" Background="{ThemeResource M3SurfaceContainerLowest}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Toolbar: seed swatches, scheme variant, contrast. -->
+        <Border x:Name="Toolbar" Grid.ColumnSpan="2" Background="{ThemeResource M3SurfaceContainer}" Padding="20,12,20,12">
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource M3TitleLargeEmphasized}" Foreground="{ThemeResource M3OnSurface}" VerticalAlignment="Center" Text="Gallery" />
+                <StackPanel x:Name="SwatchBar" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+                            AutomationProperties.Name="Seed colour" />
+                <m3:M3SegmentedButtonGroup x:Name="VariantGroup" Grid.Column="3" SegmentHeight="36" SelectedIndex="0" VerticalAlignment="Center"
+                                           AutomationProperties.Name="Scheme variant">
+                    <m3:M3Segment Text="Tonal spot" />
+                    <m3:M3Segment Text="Expressive" />
+                    <m3:M3Segment Text="Vibrant" />
+                    <m3:M3Segment Text="Neutral" />
+                </m3:M3SegmentedButtonGroup>
+                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock x:Name="ContrastLabel" Style="{StaticResource M3LabelLarge}" Foreground="{ThemeResource M3OnSurfaceVariant}" VerticalAlignment="Center" Text="High contrast" />
+                    <m3:M3Switch x:Name="ContrastSwitch" Header="High contrast scheme" VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" Grid.Column="0" x:Name="LightScroller" RequestedTheme="Light" HorizontalScrollBarVisibility="Auto"
+                      AutomationProperties.Name="Light theme">
+            <views:GalleryPage x:Name="LightPage" />
+        </ScrollViewer>
+        <ScrollViewer Grid.Row="1" Grid.Column="1" x:Name="DarkScroller" RequestedTheme="Dark" HorizontalScrollBarVisibility="Auto"
+                      AutomationProperties.Name="Dark theme">
+            <views:GalleryPage x:Name="DarkPage" />
+        </ScrollViewer>
+    </Grid>
+</Window>

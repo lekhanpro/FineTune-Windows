@@ -89,6 +89,34 @@ package referenced by a project is listed here.
   a *System Library* in the sense of GPL-3.0 section 1 and is distributed only as permitted by the
   Visual Studio redistribution terms.
 
+### material-color-utilities (C# port)
+
+- Project: <https://github.com/material-foundation/material-color-utilities>
+- Copyright: Copyright 2021-2024 Google LLC
+- License: Apache-2.0
+- Use: `src/FineTune.Core/Material/` is a modified C# port of the HCT / CAM16 colour science, tonal
+  palettes, dynamic colour roles, contrast helpers, blending and the TonalSpot / Expressive / Vibrant /
+  Neutral schemes. Each ported file keeps a notice naming the original and stating that it was modified.
+  Apache-2.0 is compatible with GPL-3.0; the licence text is at
+  <https://www.apache.org/licenses/LICENSE-2.0> and in `assets/fonts/MaterialSymbols-LICENSE.txt`.
+
+### Roboto Flex (font)
+
+- Project: <https://github.com/googlefonts/roboto-flex> (file from <https://github.com/google/fonts>, `ofl/robotoflex`)
+- Copyright: Copyright 2017 The Roboto Flex Project Authors
+- License: OFL-1.1 (SIL Open Font License 1.1)
+- Use: UI typeface, bundled unmodified as `assets/fonts/RobotoFlex.ttf` (variable font) and copied to
+  `Assets/Fonts/` in the app output. Licence text: `assets/fonts/RobotoFlex-OFL.txt`.
+
+### Material Symbols Rounded and Material Icons Round (fonts)
+
+- Project: <https://github.com/google/material-design-icons>
+- Copyright: Copyright Google LLC
+- License: Apache-2.0
+- Use: icon fonts, bundled unmodified: `assets/fonts/MaterialSymbolsRounded.ttf` (variable font,
+  outlined icons) and `assets/fonts/MaterialIconsRound-Regular.otf` (filled icons for selected state).
+  Licence text: `assets/fonts/MaterialSymbols-LICENSE.txt`.
+
 ---
 
 ## 3. Build and test tooling (not redistributed)

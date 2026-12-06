@@ -10,6 +10,33 @@ the section for the tagged version as the installer's release notes.
 
 ### Added
 
+- **Material 3 Expressive design system** (`FineTune.Material`): own control library (`M3Slider`,
+  `M3VerticalSlider`, `M3Switch`, `M3Button`, `M3IconButton`, `M3SegmentedButtonGroup`, `M3Card`,
+  `M3Chip`, `M3Fab`, `M3LoadingIndicator`, `M3WavyProgress`, `M3NavigationRail`, `M3Dialog`,
+  `M3Menu`), spring motion tokens that honour *Animation effects off*, M3 shape and type scales,
+  bundled Roboto Flex and Material Symbols Rounded fonts, and a `--gallery` debug window.
+- Dynamic colour: C# port of material-color-utilities (HCT, CAM16, tonal palettes, dynamic colour
+  roles, Tonal Spot / Expressive schemes) in `FineTune.Core/Material`, seeded from the Windows
+  accent or a user-chosen swatch (**Settings → Appearance → Color**).
+- **Jam Room** (popup "Jam" tab and 720 × 520 pop-out window): capture device and channel, input
+  gain, noise gate, 10-band EQ, Freeverb-style room reverb, low-latency monitoring with latency
+  readout, backing app level / mute / sidechain ducking, metronome (tap tempo, time signatures,
+  accent, count-in), YIN tuner, and 32-bit float WAV recording of input, backing or mix. Works in
+  driverless mode.
+- **Scenes**: save and recall whole mixes, `finetune://scene?name=`, optional auto-apply when an
+  output device becomes the default.
+- **Live spectrum analyser** (48 log-spaced bars) behind the EQ band sliders.
+- **Per-app recorder** to WAV via process loopback, with a header recording chip.
+- **Sleep timer** (15-90 min or custom) with a 60 s fade to silence and a wavy progress chip.
+- Native C ABI version 2 (additive): `FT_JamConfigure/Start/Stop/GetStatus`,
+  `FT_StartRecording/StopRecording/GetRecordingStatus`, `FT_GetAppSpectrum`, `FT_SetSleepFade`.
+- Settings schema v13 (additive migration from v12): scenes, active scene, Jam Room, recorder,
+  sleep timer and colour seed settings.
+- Developer modes: `--fake-engine` (sample data) and `--screenshots <dir>` (off-screen PNG capture
+  of every screen in light and dark).
+- Tests: portable native tests for reverb, gate, ducker, metronome sample accuracy, YIN tuner,
+  WAV writer and spectrum; xUnit tests for HCT / tonal palettes, scenes, v12→v13 migration,
+  sleep-timer fade curve and Jam Room settings. `docs/UI_PARITY.md` audits every upstream view.
 - Repository governance: contributing guide with real-time safety rules and a PR checklist,
   security policy, Contributor Covenant 2.1 code of conduct, issue forms (bug, feature, audio
   device) and pull request template.
@@ -29,6 +56,9 @@ the section for the tagged version as the installer's release notes.
 
 ### Changed
 
+- The Fluent / acrylic look is replaced everywhere (popup, settings, Tahoe and Classic HUDs, tray
+  menu) by the Material 3 Expressive design; the popup uses a solid `surfaceContainer` background
+  with an optional "Translucent background" toggle.
 - Installer technology: Velopack replaces the earlier Inno Setup script, adding automatic
   updates and per-architecture packages.
 

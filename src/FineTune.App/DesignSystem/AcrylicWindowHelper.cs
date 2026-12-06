@@ -10,12 +10,61 @@ using Windows.Graphics;
 namespace FineTune.DesignSystem;
 
 /// <summary>
-/// Window chrome for the tray popup (and HUD windows): borderless tool window, Win11 desktop acrylic, DWM rounded
-/// corners and DPI-aware placement next to the tray icon (taskbar edge from <c>SHAppBarMessage</c>).
-/// All Win32 for these surfaces lives here / in <see cref="Win32"/>, never in view-models.
+/// Window chrome for the tray popup (and HUD windows): borderless tool window, Material 3 surface backdrop (solid by
+/// default; Mica / acrylic only for the "Translucent background" setting), rounded window regions (M3 shape scale) or
+/// DWM corners, and DPI-aware placement next to the tray icon (taskbar edge from <c>SHAppBarMessage</c>).
+/// The class keeps its historical name; all Win32 for these surfaces lives here / in <see cref="Win32"/>.
 /// </summary>
-public static class AcrylicWindowHelper
+public static partial class AcrylicWindowHelper
 {
+    /// <summary>
+    /// Clips the window to a rounded rectangle of <paramref name="radiusDip"/> (M3 shapes such as the 28 dp popup corner,
+    /// which DWM cannot draw). Uses the current window size and DPI, so call it after every resize / move between
+    /// monitors. DWM rounding is turned off (a region replaces it). Returns false when the region could not be set.
+    /// </summary>
+    public static bool ApplyRoundedRegion(IntPtr hwnd, double radiusDip)
+    {
+        if (hwnd == IntPtr.Zero || !Win32.GetWindowRect(hwnd, out RECT rect) || rect.Width <= 0 || rect.Height <= 0) return false;
+        Win32.SetCornerPreference(hwnd, DwmWindowCornerPreference.DoNotRound);
+        int diameter = Math.Max(0, (int)Math.Round(radiusDip * GetScale(hwnd) * 2));
+        IntPtr region = CreateRoundRectRgn(0, 0, rect.Width + 1, rect.Height + 1, diameter, diameter);
+        if (region == IntPtr.Zero) return false;
+        if (SetWindowRgn(hwnd, region, true) != 0) return true; // the window owns the region now
+        Win32.DeleteObject(region);
+        return false;
+    }
+
+    /// <summary>
+    /// Material 3 surface backdrop: <paramref name="translucent"/> false (default) → no system backdrop (the caller
+    /// paints the solid <c>M3SurfaceContainer</c>); true → Mica (Windows 11), else desktop acrylic, else none.
+    /// Returns true when a translucent backdrop is active (paint the surface at
+    /// <see cref="DesignTokens.TranslucentSurfaceOpacity"/>).
+    /// </summary>
+    public static bool ApplySurfaceBackdrop(Window window, bool translucent)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        if (!translucent)
+        {
+            window.SystemBackdrop = null;
+            return false;
+        }
+        if (Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported())
+        {
+            if (window.SystemBackdrop is not MicaBackdrop)
+            {
+                window.SystemBackdrop = new MicaBackdrop { Kind = Microsoft.UI.Composition.SystemBackdrops.MicaKind.BaseAlt };
+            }
+            return true;
+        }
+        return ApplyAcrylic(window, alwaysActive: true);
+    }
+
+    [System.Runtime.InteropServices.LibraryImport("gdi32.dll")]
+    private static partial IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int w, int h);
+
+    [System.Runtime.InteropServices.LibraryImport("user32.dll")]
+    private static partial int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] bool bRedraw);
+
     /// <summary>The window's HWND.</summary>
     public static IntPtr GetHwnd(Window window)
     {

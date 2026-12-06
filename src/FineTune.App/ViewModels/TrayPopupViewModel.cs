@@ -5,6 +5,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FineTune.DesignSystem;
@@ -14,14 +15,22 @@ using FineTune.Services;
 namespace FineTune.ViewModels;
 
 /// <summary>
-/// Root view model of the tray popup (spec §6 "Main Tray Popup"): header (Output/Input pill, default device names or
-/// the Edit Mode hint, Edit + Settings buttons), device rows of the current tab, app rows, Edit Mode (priority,
-/// hide, inspector, paired Bluetooth devices, pin / ignore grid), footer (Donate / Quit), keyboard navigation and
-/// 30 fps VU metering. WinUI-free: the window (<c>TrayPopupWindow</c>) owns timers, Win32 and launching URIs.
+/// Root view model of the tray popup (Material 3 Expressive redesign, docs/UI_POPUP_API.md §6): header (Output /
+/// Input / Jam tabs, default-device status line or the Edit Mode hint, Edit + Settings + overflow), device rows of the
+/// current tab, app rows (normal: active + pinned; edit: visible grid + "Ignored" grid), paired Bluetooth devices,
+/// Tier B banner, footer (Donate / Quit), keyboard navigation and 30 fps VU metering. WinUI-free: the window
+/// (<c>TrayPopupWindow</c>) owns timers, Win32, menus, the Jam tab content and launching URIs.
 /// </summary>
 public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost, IDisposable
 {
-    public const string NoAppsMessage = "No apps are playing audio";
+    public const int OutputTab = 0;
+    public const int InputTab = 1;
+    public const int JamTab = 2;
+    public const int TabCount = 3;
+
+    public const string NoAppsMessage = "No apps playing audio";
+    public const string NoOutputText = "No Output";
+    public const string NoInputText = "No Input";
 
     private readonly Dictionary<string, DeviceRowViewModel> _deviceRows = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, AppRowViewModel> _appRows = new(StringComparer.OrdinalIgnoreCase);
@@ -32,6 +41,7 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
     private readonly List<INavigableRow> _navRows = new();
 
     private int _selectedTabIndex;
+    private int _previousTabIndex;
     private bool _isEditMode;
     private bool _isOpen;
     private bool _isBluetoothAvailable;
@@ -41,7 +51,10 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
     private bool _disposed;
     private PopupSize _popupSize;
     private AppearanceMode _appearance;
+    private bool _translucentBackground;
     private bool _isFullDspAvailable;
+    private bool _tierBBannerDismissed;
+    private int _ignoredAppCount;
 
     public TrayPopupViewModel(AudioEngineCoordinator coordinator, AutoEQProfileManager autoEq, IBluetoothDeviceMonitor bluetooth, IClock clock, IDispatcher dispatcher)
     {
@@ -54,8 +67,11 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
         Nav = new PopupKeyboardNavModel(this);
         Nav.ScrollIntoViewRequested += OnNavScrollIntoViewRequested;
 
-        _popupSize = Coordinator.Settings.AppSettings.PopupSize;
-        _appearance = Coordinator.Settings.AppSettings.Appearance;
+        var app = Coordinator.Settings.AppSettings;
+        _popupSize = app.PopupSize;
+        _appearance = app.Appearance;
+        _translucentBackground = app.TranslucentBackground;
+        _ignoredAppCount = Coordinator.Settings.Data.IgnoredApps.Count;
         _isFullDspAvailable = Coordinator.IsFullDspAvailable;
         _isBluetoothAvailable = Bluetooth.IsBluetoothAvailable;
 
@@ -93,6 +109,9 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
 
     public event EventHandler? InstallFullDspRequested;
 
+    /// <summary>Open / focus the pop-out Jam Room window (overflow menu, Jam tab fallback card).</summary>
+    public event EventHandler? JamRoomRequested;
+
     /// <summary>The window must hide (Esc at the last layer, keyboard device activation).</summary>
     public event EventHandler? CloseRequested;
 
@@ -102,43 +121,73 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
     /// <summary>Bring an app's window to the foreground (app icon click).</summary>
     public event EventHandler<AudioApp>? ActivateAppRequested;
 
-    /// <summary>Scroll the row to the centre of the viewport (keyboard navigation).</summary>
+    /// <summary>Scroll the row into view (keyboard navigation: centre).</summary>
     public event EventHandler<INavigableRow>? ScrollIntoViewRequested;
+
+    /// <summary>An app row's EQ panel was expanded (the window scrolls the row's top to the viewport top on mouse expand).</summary>
+    public event EventHandler<AppRowViewModel>? AppEQExpanded;
 
     /// <summary>The last external dialog (file picker) closed: re-show / re-anchor the popup.</summary>
     public event EventHandler? ExternalDialogClosed;
 
     // ------------------------------------------------------------------ header / tabs
 
-    /// <summary>0 = Output, 1 = Input.</summary>
+    /// <summary>0 = Output, 1 = Input, 2 = Jam.</summary>
     public int SelectedTabIndex
     {
         get => _selectedTabIndex;
         set
         {
-            int index = Math.Clamp(value, 0, 1);
-            if (!SetProperty(ref _selectedTabIndex, index)) return;
+            int index = Math.Clamp(value, 0, TabCount - 1);
+            if (index == _selectedTabIndex) return;
+            int previous = _selectedTabIndex;
+            bool flowChanged = FlowOf(previous) != FlowOf(index);
+
+            // Parity §16: switching tab while editing saves and exits Edit Mode first.
+            if (_isEditMode) IsEditMode = false;
+            Nav.ClearFocus();
+            CollapseDeviceInspector();
+
+            _previousTabIndex = previous;
+            _selectedTabIndex = index;
+            OnPropertyChanged(nameof(PreviousTabIndex));
+            OnPropertyChanged(nameof(SelectedTabIndex));
             OnPropertyChanged(nameof(IsOutputTab));
             OnPropertyChanged(nameof(IsInputTab));
+            OnPropertyChanged(nameof(IsJamTab));
+            OnPropertyChanged(nameof(IsDeviceTab));
+            OnPropertyChanged(nameof(IsJamTabVisible));
+            OnPropertyChanged(nameof(CanEdit));
             OnPropertyChanged(nameof(CurrentFlow));
             OnPropertyChanged(nameof(DevicesSectionTitle));
             OnPropertyChanged(nameof(NoDevicesText));
-            Nav.ClearFocus();
-            CollapseDeviceInspector();
-            RebuildDeviceRows();
+            OnPropertyChanged(nameof(ShowStatusLine));
+            OnPropertyChanged(nameof(ShowTierBBanner));
+            if (flowChanged) RebuildDeviceRows();
             RebuildNavRows();
-            OnPropertyChanged(nameof(ShowPairedSection));
-            OnPropertyChanged(nameof(ShowBluetoothOffHint));
+            RaisePairedChanged();
         }
     }
 
-    public bool IsOutputTab => _selectedTabIndex == 0;
+    /// <summary>Tab selected before the last switch (slide direction of the body transition).</summary>
+    public int PreviousTabIndex => _previousTabIndex;
 
-    public bool IsInputTab => _selectedTabIndex == 1;
+    public bool IsOutputTab => _selectedTabIndex == OutputTab;
 
-    public DataFlow CurrentFlow => _selectedTabIndex == 0 ? DataFlow.Render : DataFlow.Capture;
+    public bool IsInputTab => _selectedTabIndex == InputTab;
 
-    public string DevicesSectionTitle => IsOutputTab ? "OUTPUT" : "INPUT";
+    public bool IsJamTab => _selectedTabIndex == JamTab;
+
+    /// <summary>Output or Input tab (device + app lists).</summary>
+    public bool IsDeviceTab => _selectedTabIndex != JamTab;
+
+    /// <summary>True while the popup is open and the Jam tab is selected (Jam content polling hook).</summary>
+    public bool IsJamTabVisible => _isOpen && IsJamTab;
+
+    /// <summary>Device flow of the lists (Jam keeps the output flow so its rows stay warm).</summary>
+    public DataFlow CurrentFlow => FlowOf(_selectedTabIndex);
+
+    public string DevicesSectionTitle => IsInputTab ? "INPUT" : "OUTPUT";
 
     public string AppsSectionTitle => "APPS";
 
@@ -147,33 +196,59 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
         get => _isEditMode;
         set
         {
+            if (value && !CanEdit) return;
             if (!SetProperty(ref _isEditMode, value)) return;
+            // No keyboard row navigation while editing (parity §15): drop the selection on entry.
+            Nav.ClearFocus();
             if (!value) CollapseDeviceInspector();
             OnPropertyChanged(nameof(IsNormalMode));
             OnPropertyChanged(nameof(EditModeGlyph));
             OnPropertyChanged(nameof(EditModeToolTip));
             OnPropertyChanged(nameof(HeaderTitle));
-            OnPropertyChanged(nameof(ShowPairedSection));
-            OnPropertyChanged(nameof(ShowBluetoothOffHint));
+            OnPropertyChanged(nameof(ShowStatusLine));
+            OnPropertyChanged(nameof(ShowEditHint));
+            OnPropertyChanged(nameof(ShowIgnoredCount));
+            OnPropertyChanged(nameof(ShowTierBBanner));
             if (value) CollapseAppEQ();
             RebuildDeviceRows();
             RebuildAppRows();
             RebuildNavRows();
+            RaisePairedChanged();
             if (value) _ = RefreshBluetoothAsync();
         }
     }
 
     public bool IsNormalMode => !_isEditMode;
 
-    public string EditModeGlyph => _isEditMode ? Glyphs.CheckMark : Glyphs.Edit;
+    /// <summary>Edit Mode exists on the device tabs only.</summary>
+    public bool CanEdit => IsDeviceTab;
 
-    public string EditModeToolTip => _isEditMode ? "Done" : "Edit";
+    public string EditModeGlyph => _isEditMode ? M3Glyphs.Check : M3Glyphs.Edit;
+
+    public string EditModeToolTip => _isEditMode ? "Done reordering" : "Reorder devices";
+
+    public string EditHint => DesignTokens.EditModeHint;
 
     public string? DefaultOutputName => Coordinator.DefaultOutputDevice?.Name;
 
     public string? DefaultInputName => Coordinator.DefaultInputDevice?.Name;
 
-    /// <summary>"Output · Input" names, or the Edit Mode hint.</summary>
+    /// <summary>Status line output name ("No Output" when there is no default output).</summary>
+    public string OutputStatusText => string.IsNullOrWhiteSpace(DefaultOutputName) ? NoOutputText : DefaultOutputName!;
+
+    /// <summary>Status line input name ("No Input" when there is no default input).</summary>
+    public string InputStatusText => string.IsNullOrWhiteSpace(DefaultInputName) ? NoInputText : DefaultInputName!;
+
+    /// <summary>Full names for the status line tooltip / Narrator.</summary>
+    public string HeaderStatusToolTip => "Output: " + OutputStatusText + " · Input: " + InputStatusText;
+
+    /// <summary>Row 2 shows the default devices (normal mode, device tabs).</summary>
+    public bool ShowStatusLine => !_isEditMode && IsDeviceTab;
+
+    /// <summary>Row 2 shows the Edit Mode hint.</summary>
+    public bool ShowEditHint => _isEditMode;
+
+    /// <summary>Legacy one-line header text: "Output · Input" names, or the Edit Mode hint.</summary>
     public string HeaderTitle
     {
         get
@@ -192,13 +267,35 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
 
     public bool HasDevices => DeviceRows.Count > 0;
 
-    public string NoDevicesText => IsOutputTab ? "No output devices" : "No input devices";
+    public string NoDevicesText => IsInputTab ? "No input devices" : "No output devices";
 
+    /// <summary>Normal: active + pinned inactive apps. Edit: visible apps only (ignored ones are in <see cref="IgnoredAppRows"/>).</summary>
     public ObservableCollection<AppRowViewModel> AppRows { get; } = new();
 
     public bool HasApps => AppRows.Count > 0;
 
+    /// <summary>Edit Mode: ignored apps, A→Z (case-insensitive). Empty in normal mode.</summary>
+    public ObservableCollection<AppRowViewModel> IgnoredAppRows { get; } = new();
+
+    public bool HasIgnoredApps => IgnoredAppRows.Count > 0;
+
+    public string IgnoredSectionTitle => "IGNORED";
+
+    /// <summary>Every ignored app in settings (running or not).</summary>
+    public int IgnoredAppCount => _ignoredAppCount;
+
+    public string IgnoredCountText => _ignoredAppCount.ToString(CultureInfo.CurrentCulture) + " ignored";
+
+    public bool ShowIgnoredCount => !_isEditMode && _ignoredAppCount > 0;
+
     public string NoAppsText => NoAppsMessage;
+
+    public string NoAppsIgnoredText => IgnoredCountText + " · edit to manage";
+
+    /// <summary>Empty state (normal mode, no apps).</summary>
+    public bool ShowNoApps => !_isEditMode && AppRows.Count == 0;
+
+    public bool ShowNoAppsIgnoredLine => ShowNoApps && _ignoredAppCount > 0;
 
     public ObservableCollection<PairedDeviceRowViewModel> PairedDevices { get; } = new();
 
@@ -206,7 +303,11 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
 
     public bool IsBluetoothAvailable => _isBluetoothAvailable;
 
-    public bool ShowPairedSection => _isEditMode && IsOutputTab && (PairedDevices.Count > 0 || !_isBluetoothAvailable);
+    /// <summary>Edit Mode, Output tab: the Bluetooth-off caption or the paired list.</summary>
+    public bool ShowPairedSection => _isEditMode && IsOutputTab && (!_isBluetoothAvailable || PairedDevices.Count > 0);
+
+    /// <summary>"PAIRED" header: only when Bluetooth is on and there are paired devices to show.</summary>
+    public bool ShowPairedHeader => _isEditMode && IsOutputTab && _isBluetoothAvailable && PairedDevices.Count > 0;
 
     public bool ShowBluetoothOffHint => _isEditMode && IsOutputTab && !_isBluetoothAvailable;
 
@@ -222,6 +323,9 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
 
     public string TierBCalloutDetail => DesignTokens.TierBCalloutDetail;
 
+    /// <summary>Dismissible Tier B banner above the apps (normal mode, device tabs, until dismissed this session).</summary>
+    public bool ShowTierBBanner => IsDriverless && !_tierBBannerDismissed && IsDeviceTab && !_isEditMode;
+
     public PopupSize PopupSize => _popupSize;
 
     public PopupSizeMetrics Metrics => _popupSize.Metrics();
@@ -234,12 +338,18 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
 
     public AppearanceMode Appearance => _appearance;
 
+    /// <summary>Settings → Appearance "Translucent background" (Mica tint behind the popup surface).</summary>
+    public bool TranslucentBackground => _translucentBackground;
+
     public Uri DonateUri { get; } = new(DesignTokens.DonateUrl);
 
     public bool IsOpen
     {
         get => _isOpen;
-        private set => SetProperty(ref _isOpen, value);
+        private set
+        {
+            if (SetProperty(ref _isOpen, value)) OnPropertyChanged(nameof(IsJamTabVisible));
+        }
     }
 
     public bool IsExternalDialogOpen => _externalDialogCount > 0;
@@ -269,10 +379,39 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
     private void ClosePopup() => CloseRequested?.Invoke(this, EventArgs.Empty);
 
     [RelayCommand]
-    private void SelectOutputTab() => SelectedTabIndex = 0;
+    private void OpenJamRoom()
+    {
+        JamRoomRequested?.Invoke(this, EventArgs.Empty);
+        CloseRequested?.Invoke(this, EventArgs.Empty);
+    }
 
     [RelayCommand]
-    private void SelectInputTab() => SelectedTabIndex = 1;
+    private void DismissTierBBanner()
+    {
+        if (_tierBBannerDismissed) return;
+        _tierBBannerDismissed = true;
+        OnPropertyChanged(nameof(ShowTierBBanner));
+    }
+
+    [RelayCommand]
+    private void SelectOutputTab() => SelectedTabIndex = OutputTab;
+
+    [RelayCommand]
+    private void SelectInputTab() => SelectedTabIndex = InputTab;
+
+    [RelayCommand]
+    private void SelectJamTab() => SelectedTabIndex = JamTab;
+
+    /// <summary>Selects the Jam tab (screenshot harness, tray menu "Jam Room in popup").</summary>
+    public void ShowJamTab() => SelectedTabIndex = JamTab;
+
+    /// <summary>Selects a header tab (clamped).</summary>
+    public void SelectTab(int index) => SelectedTabIndex = index;
+
+    /// <summary>Next / previous tab, wrapping (Ctrl+Tab / Ctrl+Shift+Tab).</summary>
+    public void CycleTab(int delta) => SelectedTabIndex = (((_selectedTabIndex + delta) % TabCount) + TabCount) % TabCount;
+
+    int IPopupNavHost.TabCount => TabCount;
 
     // ------------------------------------------------------------------ window lifecycle
 
@@ -281,6 +420,7 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
 
     public void OnOpened()
     {
+        Nav.ClearFocus();
         IsOpen = true;
         RebuildAll();
         ResetMeters();
@@ -300,7 +440,7 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
     /// <summary>30 fps while open: polls peaks and advances every visible meter.</summary>
     public void UpdateMeters()
     {
-        if (_disposed) return;
+        if (_disposed || IsJamTab) return;
         Coordinator.UpdatePeaks();
         var now = _meterClock.Elapsed;
         foreach (var row in DeviceRows) row.UpdateMeter(now);
@@ -374,7 +514,7 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
 
     public IReadOnlyList<INavigableRow> NavigableRows => _navRows;
 
-    public INavigableRow? DefaultDeviceRow => DeviceRows.FirstOrDefault(r => r.IsDefault);
+    public INavigableRow? DefaultDeviceRow => _navRows.Count == 0 ? null : DeviceRows.FirstOrDefault(r => r.IsDefault);
 
     public bool IsDeviceInspectorExpanded => DeviceRows.Any(r => r.IsInspectorExpanded);
 
@@ -414,7 +554,8 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
         ScrollIntoViewRequested?.Invoke(this, app);
     }
 
-    public void ToggleTab() => SelectedTabIndex = _selectedTabIndex == 0 ? 1 : 0;
+    /// <summary>Tab on a device row: Output ↔ Input.</summary>
+    public void ToggleTab() => SelectedTabIndex = _selectedTabIndex == OutputTab ? InputTab : OutputTab;
 
     void IPopupNavHost.ClosePopup() => CloseRequested?.Invoke(this, EventArgs.Empty);
 
@@ -439,6 +580,7 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
             if (!ReferenceEquals(row, expanded) && row.IsEQExpanded) row.IsEQExpanded = false;
         }
         OnPropertyChanged(nameof(IsAnyAppEQExpanded));
+        if (expanded.IsEQExpanded) AppEQExpanded?.Invoke(this, expanded);
     }
 
     internal AutoEQPickerViewModel CreateAutoEQPicker(AudioDevice device) => new(device, Coordinator, AutoEQ, this);
@@ -448,6 +590,8 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
     internal void RequestActivateApp(AudioApp app) => ActivateAppRequested?.Invoke(this, app);
 
     // ------------------------------------------------------------------ rebuild
+
+    private static DataFlow FlowOf(int tab) => tab == InputTab ? DataFlow.Capture : DataFlow.Render;
 
     private void RebuildAll()
     {
@@ -470,6 +614,7 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
             WatchModels();
             RebuildDeviceRows();
             RebuildAppRows();
+            RebuildPairedRows();
             RebuildNavRows();
             RaiseHeaderChanged();
         });
@@ -479,7 +624,18 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
     {
         if (_reordering) return;
         var flow = CurrentFlow;
-        IEnumerable<AudioDevice> source = _isEditMode ? Coordinator.Devices(flow) : Coordinator.GetVisibleDevices(flow);
+        IEnumerable<AudioDevice> source;
+        if (_isEditMode)
+        {
+            source = Coordinator.Devices(flow);
+        }
+        else
+        {
+            var visible = Coordinator.GetVisibleDevices(flow);
+            // Parity §3.1: if hiding leaves nothing (e.g. mid default switch), show the unfiltered list.
+            source = visible.Count > 0 ? visible : Coordinator.Devices(flow);
+        }
+
         var desired = new List<DeviceRowViewModel>();
         foreach (var device in source)
         {
@@ -508,21 +664,20 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
 
     private void RebuildAppRows()
     {
-        var desired = new List<AppRowViewModel>();
+        var visibleRows = new List<AppRowViewModel>();
+        var ignoredRows = new List<AppRowViewModel>();
         foreach (var app in Coordinator.Apps)
         {
-            bool visible = _isEditMode || (!app.IsIgnored && (app.IsActive || app.IsPinned));
-            if (!visible) continue;
-            if (!_appRows.TryGetValue(app.AppId, out var row) || !ReferenceEquals(row.App, app))
-            {
-                row?.Detach();
-                row = new AppRowViewModel(app, Coordinator, this);
-                _appRows[app.AppId] = row;
-            }
+            bool visible = !app.IsIgnored && (app.IsActive || app.IsPinned);
+            bool ignored = _isEditMode && app.IsIgnored;
+            if (!visible && !ignored) continue;
+            var row = GetOrCreateAppRow(app);
             row.IsEditMode = _isEditMode;
-            desired.Add(row);
+            (visible ? visibleRows : ignoredRows).Add(row);
         }
-        SyncCollection(AppRows, desired);
+        ignoredRows.Sort((a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.DisplayName, b.DisplayName));
+        SyncCollection(AppRows, visibleRows);
+        SyncCollection(IgnoredAppRows, ignoredRows);
 
         var alive = new HashSet<AudioApp>(Coordinator.Apps);
         foreach (var key in _appRows.Where(kv => !alive.Contains(kv.Value.App)).Select(kv => kv.Key).ToList())
@@ -530,22 +685,41 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
             _appRows[key].Detach();
             _appRows.Remove(key);
         }
-        // Rows hidden in Normal Mode (ignored apps) must not keep an expanded EQ.
+        // Rows that are not listed (ignored apps in normal mode) must not keep an expanded EQ.
         foreach (var row in _appRows.Values)
         {
-            if (!desired.Contains(row) && row.IsEQExpanded) row.IsEQExpanded = false;
+            if (!visibleRows.Contains(row) && row.IsEQExpanded) row.IsEQExpanded = false;
         }
-        foreach (var row in desired) row.NotifyDevicesChanged();
+        foreach (var row in visibleRows) row.NotifyDevicesChanged();
+        foreach (var row in ignoredRows) row.NotifyDevicesChanged();
         OnPropertyChanged(nameof(HasApps));
+        OnPropertyChanged(nameof(HasIgnoredApps));
+        OnPropertyChanged(nameof(ShowNoApps));
+        OnPropertyChanged(nameof(ShowNoAppsIgnoredLine));
         OnPropertyChanged(nameof(IsAnyAppEQExpanded));
+    }
+
+    private AppRowViewModel GetOrCreateAppRow(AudioApp app)
+    {
+        if (!_appRows.TryGetValue(app.AppId, out var row) || !ReferenceEquals(row.App, app))
+        {
+            row?.Detach();
+            row = new AppRowViewModel(app, Coordinator, this);
+            _appRows[app.AppId] = row;
+        }
+        return row;
     }
 
     private void RebuildPairedRows()
     {
+        // Parity §16: hide paired entries that are connected or whose name is already a connected output.
+        var connectedNames = new HashSet<string>(
+            Coordinator.OutputDevices.Select(d => d.Name).Where(n => !string.IsNullOrWhiteSpace(n)),
+            StringComparer.OrdinalIgnoreCase);
         var desired = new List<PairedDeviceRowViewModel>();
         foreach (var device in Bluetooth.PairedDevices)
         {
-            if (device.IsConnected) continue;
+            if (device.IsConnected || connectedNames.Contains(device.Name)) continue;
             if (!_pairedRows.TryGetValue(device, out var row))
             {
                 row = new PairedDeviceRowViewModel(device, Bluetooth);
@@ -559,14 +733,18 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
             _pairedRows[key].Detach();
             _pairedRows.Remove(key);
         }
-        OnPropertyChanged(nameof(ShowPairedSection));
+        RaisePairedChanged();
     }
 
     private void RebuildNavRows()
     {
         _navRows.Clear();
-        _navRows.AddRange(DeviceRows);
-        _navRows.AddRange(AppRows);
+        // Parity §15: no row navigation while editing; the Jam tab hands keys to its own controls.
+        if (!_isEditMode && IsDeviceTab)
+        {
+            _navRows.AddRange(DeviceRows);
+            _navRows.AddRange(AppRows);
+        }
         Nav.Resync();
     }
 
@@ -609,6 +787,13 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
             UpdateBluetoothAvailability();
             RebuildPairedRows();
         });
+    }
+
+    private void RaisePairedChanged()
+    {
+        OnPropertyChanged(nameof(ShowPairedSection));
+        OnPropertyChanged(nameof(ShowPairedHeader));
+        OnPropertyChanged(nameof(ShowBluetoothOffHint));
     }
 
     // ------------------------------------------------------------------ model watching
@@ -656,6 +841,7 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
                 break;
             case nameof(AudioDevice.Name):
                 RaiseHeaderChanged();
+                ScheduleRebuild();
                 break;
         }
     }
@@ -667,6 +853,7 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
             case nameof(AudioApp.IsIgnored):
             case nameof(AudioApp.IsActive):
             case nameof(AudioApp.IsPinned):
+            case nameof(AudioApp.DisplayName):
                 ScheduleRebuild();
                 break;
         }
@@ -692,8 +879,7 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
         if (_isBluetoothAvailable == available) return;
         _isBluetoothAvailable = available;
         OnPropertyChanged(nameof(IsBluetoothAvailable));
-        OnPropertyChanged(nameof(ShowPairedSection));
-        OnPropertyChanged(nameof(ShowBluetoothOffHint));
+        RaisePairedChanged();
     }
 
     private void OnCoordinatorPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -721,6 +907,7 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
         _isFullDspAvailable = full;
         OnPropertyChanged(nameof(IsFullDspAvailable));
         OnPropertyChanged(nameof(IsDriverless));
+        OnPropertyChanged(nameof(ShowTierBBanner));
         foreach (var row in _appRows.Values) row.NotifyTierChanged();
         foreach (var row in _deviceRows.Values) row.NotifyTierChanged();
     }
@@ -743,12 +930,30 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
             _appearance = app.Appearance;
             OnPropertyChanged(nameof(Appearance));
         }
+        if (app.TranslucentBackground != _translucentBackground)
+        {
+            _translucentBackground = app.TranslucentBackground;
+            OnPropertyChanged(nameof(TranslucentBackground));
+        }
+        int ignored = Coordinator.Settings.Data.IgnoredApps.Count;
+        if (ignored != _ignoredAppCount)
+        {
+            _ignoredAppCount = ignored;
+            OnPropertyChanged(nameof(IgnoredAppCount));
+            OnPropertyChanged(nameof(IgnoredCountText));
+            OnPropertyChanged(nameof(ShowIgnoredCount));
+            OnPropertyChanged(nameof(NoAppsIgnoredText));
+            OnPropertyChanged(nameof(ShowNoAppsIgnoredLine));
+        }
     });
 
     private void RaiseHeaderChanged()
     {
         OnPropertyChanged(nameof(DefaultOutputName));
         OnPropertyChanged(nameof(DefaultInputName));
+        OnPropertyChanged(nameof(OutputStatusText));
+        OnPropertyChanged(nameof(InputStatusText));
+        OnPropertyChanged(nameof(HeaderStatusToolTip));
         OnPropertyChanged(nameof(HeaderTitle));
     }
 
@@ -778,6 +983,7 @@ public sealed partial class TrayPopupViewModel : ObservableObject, IPopupNavHost
         _pairedRows.Clear();
         DeviceRows.Clear();
         AppRows.Clear();
+        IgnoredAppRows.Clear();
         PairedDevices.Clear();
         _navRows.Clear();
     }

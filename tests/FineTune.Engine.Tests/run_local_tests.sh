@@ -31,6 +31,14 @@ SOURCES=(
     "$ENGINE"/tap/SpscRingBuffer.cpp
     "$ENGINE"/tap/DriftCompensator.cpp
     "$ENGINE"/tap/AppDspChain.cpp
+    "$ENGINE"/jam/NoiseGate.cpp
+    "$ENGINE"/jam/FreeverbReverb.cpp
+    "$ENGINE"/jam/Ducker.cpp
+    "$ENGINE"/jam/Metronome.cpp
+    "$ENGINE"/jam/YinPitchDetector.cpp
+    "$ENGINE"/jam/SpectrumAnalyzer.cpp
+    "$ENGINE"/jam/WavWriter.cpp
+    "$ENGINE"/jam/JamDspChain.cpp
     "$HERE"/*.cpp
 )
 

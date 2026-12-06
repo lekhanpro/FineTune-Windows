@@ -128,4 +128,48 @@ public interface IAudioEngine : IDisposable
     bool IsMediaKeyHookActive { get; }
     /// <summary>Throttled 0.15 s inside the engine.</summary>
     EngineResult PlayVolumeFeedback(float volume01);
+
+    // ---- ABI v2 (additive): Jam Room, recorder, spectrum, sleep fade ----
+    // Default implementations report Unsupported so ABI-v1 engines keep working; NativeAudioEngine overrides
+    // them once FT_GetAbiVersion() >= 2. All of these are safe to call from the UI thread (non-blocking).
+
+    /// <summary>FT_JamConfigure: (re)configures the Jam Room chain; may be called while running.</summary>
+    EngineResult JamConfigure(JamEngineConfig config) => EngineResult.Unsupported;
+
+    /// <summary>FT_JamStart: opens capture + low-latency render. The stream may report running a few ms later.</summary>
+    EngineResult JamStart() => EngineResult.Unsupported;
+
+    /// <summary>FT_JamStop.</summary>
+    EngineResult JamStop() => EngineResult.Unsupported;
+
+    /// <summary>FT_JamGetStatus. False when unsupported or not configured.</summary>
+    bool TryGetJamStatus(out JamStatus status)
+    {
+        status = JamStatus.Stopped;
+        return false;
+    }
+
+    /// <summary>FT_StartRecording: WAV 32-bit float, device rate. Writer thread drains an SPSC ring (no I/O on RT thread).</summary>
+    EngineResult StartRecording(RecordingRequest request, out int recordingId)
+    {
+        recordingId = 0;
+        return EngineResult.Unsupported;
+    }
+
+    /// <summary>FT_StopRecording: finalizes the WAV header and closes the file.</summary>
+    EngineResult StopRecording(int recordingId) => EngineResult.Unsupported;
+
+    /// <summary>FT_GetRecordingStatus.</summary>
+    bool TryGetRecordingStatus(int recordingId, out RecordingStatus status)
+    {
+        status = default;
+        return false;
+    }
+
+    /// <summary>FT_GetAppSpectrum: fills <paramref name="bins"/> with log-spaced magnitudes 0..1 (post-EQ).
+    /// Returns the number of bins written (0 when unavailable).</summary>
+    int GetAppSpectrum(string appId, Span<float> bins) => 0;
+
+    /// <summary>FT_SetSleepFade: global post-DSP multiplier 0..1 (1 = off) used by the sleep timer.</summary>
+    EngineResult SetSleepFade(float gain01) => EngineResult.Unsupported;
 }

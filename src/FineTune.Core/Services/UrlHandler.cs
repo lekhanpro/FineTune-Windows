@@ -20,6 +20,8 @@ public enum UrlCommandKind
     SetDevice,
     /// <summary>finetune://reset[?app=&lt;id&gt;] — 100 % and unmuted.</summary>
     Reset,
+    /// <summary>finetune://scene?name=&lt;scene name&gt; (alias apply-scene) — recalls a saved scene.</summary>
+    ApplyScene,
 }
 
 public sealed record UrlAppVolume(string AppId, double Percent);
@@ -32,7 +34,11 @@ public sealed record UrlCommand(
     int Direction,
     bool? Muted,
     string? Device,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings)
+{
+    /// <summary><see cref="UrlCommandKind.ApplyScene"/>: the requested scene name (percent-decoded, trimmed).</summary>
+    public string? SceneName { get; init; }
+}
 
 public sealed record UrlHandleResult(bool Success, UrlCommand? Command, IReadOnlyList<string> AffectedAppIds, IReadOnlyList<string> Errors)
 {
@@ -51,10 +57,12 @@ public sealed class UrlHandler
     public const string Scheme = "finetune";
 
     private readonly IAppVolumeController _controller;
+    private readonly ISceneController? _scenes;
 
-    public UrlHandler(IAppVolumeController controller)
+    public UrlHandler(IAppVolumeController controller, ISceneController? scenes = null)
     {
         _controller = controller ?? throw new ArgumentNullException(nameof(controller));
+        _scenes = scenes;
     }
 
     public static bool IsFineTuneUrl(string? text)
@@ -126,6 +134,20 @@ public sealed class UrlHandler
                     else errors.Add($"Unknown output device '{command.Device}'");
                 }
                 break;
+
+            case UrlCommandKind.ApplyScene:
+            {
+                string name = command.SceneName ?? string.Empty;
+                if (_scenes is null) errors.Add("Scenes are not available");
+                else if (_scenes.TryApplySceneByName(name)
+                    || (name.Contains('+') && _scenes.TryApplySceneByName(name.Replace('+', ' '))))
+                {
+                    // '+' is kept literally by the parser; form-encoded spaces are accepted as a fallback.
+                    return new UrlHandleResult(true, command, Array.Empty<string>(), errors);
+                }
+                else errors.Add($"Unknown scene '{name}'");
+                return new UrlHandleResult(false, command, Array.Empty<string>(), errors);
+            }
 
             case UrlCommandKind.Reset:
             {
@@ -228,6 +250,18 @@ public sealed class UrlHandler
                 string? device = First(parameters, "device");
                 if (device is null) { error = "set-device requires device"; return false; }
                 command = new UrlCommand(UrlCommandKind.SetDevice, apps, Array.Empty<UrlAppVolume>(), 0, null, device.Trim(), warnings);
+                return true;
+            }
+
+            case "scene":
+            case "apply-scene":
+            {
+                string? name = First(parameters, "name") ?? First(parameters, "scene");
+                if (string.IsNullOrWhiteSpace(name)) { error = "scene requires name"; return false; }
+                command = new UrlCommand(UrlCommandKind.ApplyScene, Array.Empty<string>(), Array.Empty<UrlAppVolume>(), 0, null, null, warnings)
+                {
+                    SceneName = name.Trim(),
+                };
                 return true;
             }
 

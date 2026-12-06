@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
 
+using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using FineTune.DesignSystem;
 using FineTune.Interop;
+using FineTune.Material;
+using FineTune.Material.ColorScience;
 using FineTune.Models;
 using FineTune.Services;
 
@@ -20,23 +24,43 @@ namespace FineTune;
 ///   (Segoe Fluent Icons, Segoe MDL2 Assets fallback) and analytic shapes, 4× supersampled for anti-aliasing;</item>
 /// <item>white glyphs on a dark taskbar, near-black on a light taskbar (SystemUsesLightTheme), re-rendered on
 ///   WM_SETTINGCHANGE "ImmersiveColorSet";</item>
-/// <item>1.5 s device-glyph flash on default output switches and media-key presses (<see cref="FlashDevice"/>);</item>
-/// <item>left click → <see cref="LeftClicked"/> (toggle popup); right click → Win32 context menu
-///   Open FineTune / Settings… / Quit FineTune.</item>
+/// <item>device-glyph flash for <see cref="FlashDuration"/> (1.1 s = HUD hide delay, upstream parity) on default output
+///   switches and media-key presses (<see cref="FlashDevice"/>); the Device style falls back to the first output in
+///   priority order when the default device is unavailable;</item>
+/// <item>left click → <see cref="LeftClicked"/> (toggle popup); right click → Material-styled Win32 context menu
+///   (see <see cref="ShowContextMenu"/>): Open FineTune, Jam Room, Scenes ▸, Sleep timer ▸, Settings…, Quit FineTune.</item>
 /// </list>
+/// The context menu stays a native Win32 menu (a XAML menu would need a window; Win32 menus are fully keyboard and
+/// Narrator accessible): it follows the FineTune Theme setting (light / dark), is filled with the M3
+/// <c>surfaceContainer</c> colour of the current seed, and carries 20 dp Material Symbols Rounded icons tinted
+/// <c>onSurfaceVariant</c> (<c>primary</c> for live states). Windows contrast themes keep the system menu colours.
 /// Create, use and dispose on the UI thread (the hidden window's messages are pumped by the WinUI message loop).
 /// </summary>
 public sealed unsafe partial class TrayIconCoordinator : IDisposable
 {
+    /// <summary>Device-glyph flash length (upstream <c>flashDuration</c> = HUD auto-hide delay).</summary>
+    public static readonly TimeSpan FlashDuration = HudStyleExtensions.AutoHideDelay;
+
     private const int MenuIdOpen = 1;
     private const int MenuIdSettings = 2;
     private const int MenuIdQuit = 3;
+    private const int MenuIdJamRoom = 4;
+    private const int MenuIdJamStop = 5;
+    private const int MenuIdSceneClear = 6;
+    private const int MenuIdSleepCancel = 7;
+    private const int MenuIdSleepExtend = 8;
+    private const int MenuIdSleepPresetBase = 100;
+    private const int MenuIdSceneBase = 1000;
+    private const int MaxMenuScenes = 30;
+    private const string SymbolsFontFile = "MaterialSymbolsRounded.ttf";
+    private const string SymbolsFontFace = "Material Symbols Rounded";
     private const int Supersample = 4;
     private const int MaxTooltipLength = 127;
 
     private static readonly (byte R, byte G, byte B) DarkTaskbarInk = (0xFF, 0xFF, 0xFF);
     private static readonly (byte R, byte G, byte B) LightTaskbarInk = (0x1C, 0x1C, 0x1C);
     private static string? _iconFontFace;
+    private static int _symbolsFontState; // 0 = not tried, 1 = loaded, -1 = unavailable
 
     private readonly AudioEngineCoordinator _coordinator;
     private readonly SettingsManager _settings;
@@ -72,6 +96,18 @@ public sealed unsafe partial class TrayIconCoordinator : IDisposable
     /// <summary>Context menu "Settings…".</summary>
     public event EventHandler? SettingsRequested;
 
+    /// <summary>Context menu "Jam Room…" (open the pop-out Jam Room window).</summary>
+    public event EventHandler? JamRoomRequested;
+
+    /// <summary>Scenes listed in the context menu (null = no Scenes submenu).</summary>
+    public SceneManager? Scenes { get; set; }
+
+    /// <summary>Sleep timer driven from the context menu (null = no Sleep timer submenu).</summary>
+    public SleepTimerService? SleepTimer { get; set; }
+
+    /// <summary>Jam Room state shown in the context menu (null = the Jam Room item has no state / stop entry).</summary>
+    public JamRoomService? JamRoom { get; set; }
+
     /// <summary>Context menu "Quit FineTune".</summary>
     public event EventHandler? QuitRequested;
 
@@ -99,6 +135,7 @@ public sealed unsafe partial class TrayIconCoordinator : IDisposable
         _tray.SessionEnding += OnTraySessionEnding;
         _coordinator.PropertyChanged += OnCoordinatorPropertyChanged;
         _coordinator.DefaultDeviceChanged += OnDefaultDeviceChanged;
+        _coordinator.OutputDevices.CollectionChanged += OnOutputDevicesChanged;
         _settings.Changed += OnSettingsChanged;
         _settings.DataReplaced += OnSettingsChanged;
 
@@ -119,7 +156,7 @@ public sealed unsafe partial class TrayIconCoordinator : IDisposable
         _flashing = true;
         Render(force: false);
         _flashTimer ??= new Timer(OnFlashTimer);
-        _flashTimer.Change(MenuBarIconStyleExtensions.DeviceFlashDuration, Timeout.InfiniteTimeSpan);
+        _flashTimer.Change(FlashDuration, Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>Re-renders icon and tooltip from the current state (no-op when nothing changed).</summary>
@@ -141,6 +178,7 @@ public sealed unsafe partial class TrayIconCoordinator : IDisposable
             _tray.SessionEnding -= OnTraySessionEnding;
             _coordinator.PropertyChanged -= OnCoordinatorPropertyChanged;
             _coordinator.DefaultDeviceChanged -= OnDefaultDeviceChanged;
+            _coordinator.OutputDevices.CollectionChanged -= OnOutputDevicesChanged;
             _settings.Changed -= OnSettingsChanged;
             _settings.DataReplaced -= OnSettingsChanged;
         }
@@ -212,7 +250,18 @@ public sealed unsafe partial class TrayIconCoordinator : IDisposable
         }
     }
 
-    private void OnSettingsChanged(object? sender, EventArgs e) => Render(force: false);
+    private void OnSettingsChanged(object? sender, EventArgs e)
+    {
+        // Priority order / hidden devices / icon overrides can change the fallback device.
+        ObserveDefaultDevice();
+        Render(force: false);
+    }
+
+    private void OnOutputDevicesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        ObserveDefaultDevice();
+        Render(force: false);
+    }
 
     private void OnFlashTimer(object? state)
     {
@@ -225,9 +274,18 @@ public sealed unsafe partial class TrayIconCoordinator : IDisposable
         });
     }
 
+    /// <summary>
+    /// Device shown by the Device style / flash (upstream <c>MenuBarDeviceIconResolver</c>): the default output device,
+    /// else the first visible output in priority order, else none (neutral speaker glyph).
+    /// </summary>
+    private AudioDevice? ResolveIconDevice()
+    {
+        return _coordinator.DefaultOutputDevice ?? _coordinator.GetVisibleDevices(DataFlow.Render).FirstOrDefault();
+    }
+
     private void ObserveDefaultDevice()
     {
-        var device = _coordinator.DefaultOutputDevice;
+        var device = ResolveIconDevice();
         if (ReferenceEquals(device, _observedDevice)) return;
         if (_observedDevice is not null) _observedDevice.PropertyChanged -= OnDevicePropertyChanged;
         _observedDevice = device;
@@ -352,8 +410,11 @@ public sealed unsafe partial class TrayIconCoordinator : IDisposable
         return Win32.CreateIconFromBgra(size, size, bgra);
     }
 
-    /// <summary>GDI text rendering of a Segoe Fluent Icons glyph (white on black) into a big×big coverage map.</summary>
-    private static byte[] RenderGlyphCoverage(string glyph, int big)
+    /// <summary>
+    /// GDI text rendering of an icon-font glyph (white on black) into a big×big coverage map: Segoe Fluent Icons (tray
+    /// icon) or the face given in <paramref name="face"/> (Material Symbols for the context menu).
+    /// </summary>
+    private static byte[] RenderGlyphCoverage(string glyph, int big, string? face = null)
     {
         var coverage = new byte[big * big];
         IntPtr hdc = Gdi.CreateCompatibleDC(IntPtr.Zero);
@@ -376,7 +437,16 @@ public sealed unsafe partial class TrayIconCoordinator : IDisposable
             new Span<byte>(bits, big * big * 4).Clear();
             oldBitmap = Gdi.SelectObject(hdc, dib);
 
-            font = CreateIconFont(hdc, big, out oldFont);
+            if (face is null)
+            {
+                font = CreateIconFont(hdc, big, out oldFont);
+            }
+            else
+            {
+                font = CreateFont(face, big);
+                if (font == IntPtr.Zero) throw new Win32Exception("CreateFontW failed for " + face);
+                oldFont = Gdi.SelectObject(hdc, font);
+            }
             Gdi.SetBkMode(hdc, Gdi.TRANSPARENT);
             Gdi.SetTextColor(hdc, 0x00FFFFFF);
             var rect = new RECT(0, 0, big, big);
@@ -547,6 +617,40 @@ public sealed unsafe partial class TrayIconCoordinator : IDisposable
 
     // ------------------------------------------------------------------ context menu
 
+    /// <summary>Colours of one context-menu showing (M3 roles resolved for the FineTune theme).</summary>
+    private readonly record struct MenuPalette(bool Dark, bool HighContrast, uint BackgroundColorRef,
+        (byte R, byte G, byte B) Icon, (byte R, byte G, byte B) Accent, bool HasColors);
+
+    /// <summary>GDI objects and command actions owned by one open context menu.</summary>
+    private sealed class MenuSession : IDisposable
+    {
+        public MenuSession(MenuPalette palette, int iconSize)
+        {
+            Palette = palette;
+            IconSize = iconSize;
+        }
+
+        public MenuPalette Palette { get; }
+
+        public int IconSize { get; }
+
+        public Dictionary<int, Action> Actions { get; } = new();
+
+        public List<IntPtr> GdiObjects { get; } = new();
+
+        public void Dispose()
+        {
+            foreach (IntPtr handle in GdiObjects) Win32.DeleteObject(handle);
+            GdiObjects.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Right-click menu (Windows-only extra, docs/parity/shell.md §3/§9), native Win32 so it is keyboard (mnemonics,
+    /// arrows, Esc) and Narrator accessible:
+    /// <c>Open FineTune</c> (default) · <c>Jam Room…</c> (+ <c>Stop Jam Room</c> while live) · <c>Scenes ▸</c> (radio list,
+    /// clear) · <c>Sleep timer ▸</c> (remaining time, +15 min, turn off, presets) · <c>Settings…</c> · <c>Quit FineTune</c>.
+    /// </summary>
     private void ShowContextMenu(POINT anchor)
     {
         if (_disposed || _menuOpen) return;
@@ -554,14 +658,12 @@ public sealed unsafe partial class TrayIconCoordinator : IDisposable
         if (menu == IntPtr.Zero) return;
         _menuOpen = true;
         int command = 0;
+        using var session = new MenuSession(ResolveMenuPalette(), Math.Clamp(_tray.GetIconPixelSize(), 16, 64));
         try
         {
-            DarkMenuSupport.Apply(!TrayIcon.IsAppsLightTheme());
-            AppendItem(menu, Gdi.MF_STRING, MenuIdOpen, "Open FineTune");
-            AppendItem(menu, Gdi.MF_STRING, MenuIdSettings, "Settings…");
-            AppendItem(menu, Gdi.MF_SEPARATOR, 0, null);
-            AppendItem(menu, Gdi.MF_STRING, MenuIdQuit, "Quit FineTune");
-            Gdi.SetMenuDefaultItem(menu, MenuIdOpen, 0);
+            DarkMenuSupport.Apply(session.Palette.Dark);
+            BuildContextMenu(menu, session);
+            if (session.Palette.HasColors && !session.Palette.HighContrast) ApplyMenuBackground(menu, session);
 
             if (anchor.X == 0 && anchor.Y == 0) Win32.GetCursorPos(out anchor);
             IntPtr owner = _tray.Handle;
@@ -574,35 +676,359 @@ public sealed unsafe partial class TrayIconCoordinator : IDisposable
         }
         finally
         {
-            Gdi.DestroyMenu(menu);
+            Gdi.DestroyMenu(menu); // also destroys the attached submenus
             _menuOpen = false;
         }
 
-        switch (command)
+        if (command == 0 || _disposed || !session.Actions.TryGetValue(command, out Action? action)) return;
+        try
         {
-            case MenuIdOpen:
-                OpenRequested?.Invoke(this, EventArgs.Empty);
-                break;
-            case MenuIdSettings:
-                SettingsRequested?.Invoke(this, EventArgs.Empty);
-                break;
-            case MenuIdQuit:
-                QuitRequested?.Invoke(this, EventArgs.Empty);
-                break;
+            action();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException)
+        {
+            Program.Log("Tray menu command " + command.ToString(CultureInfo.InvariantCulture) + " failed: " + ex.Message);
         }
     }
 
-    private static void AppendItem(IntPtr menu, uint flags, int id, string? text)
+    private void BuildContextMenu(IntPtr menu, MenuSession session)
     {
-        if (text is null)
+        AddMenuItem(menu, session, MenuIdOpen, "&Open FineTune", MaterialSymbols.Tune,
+            () => OpenRequested?.Invoke(this, EventArgs.Empty), isDefault: true);
+
+        var jam = JamRoom;
+        string jamState = jam?.State switch
         {
-            Gdi.AppendMenuW(menu, flags, (nuint)id, null);
-            return;
+            JamRoomState.Starting => "Starting",
+            JamRoomState.Live => "Live",
+            JamRoomState.Recording => "Recording",
+            JamRoomState.Error => "Error",
+            _ => string.Empty,
+        };
+        bool jamActive = jam is { CanStop: true };
+        AddMenuItem(menu, session, MenuIdJamRoom, "&Jam Room…" + (jamState.Length > 0 ? "\t" + jamState : string.Empty),
+            MaterialSymbols.Piano, () => JamRoomRequested?.Invoke(this, EventArgs.Empty), accent: jamActive);
+        if (jam is not null && jamActive)
+        {
+            AddMenuItem(menu, session, MenuIdJamStop, "S&top Jam Room", MaterialSymbols.Stop, jam.Stop);
+        }
+
+        if (Scenes is not null || SleepTimer is not null) AddSeparator(menu);
+        if (Scenes is { } scenes) BuildScenesMenu(menu, session, scenes);
+        if (SleepTimer is { } sleep) BuildSleepTimerMenu(menu, session, sleep);
+
+        AddSeparator(menu);
+        AddMenuItem(menu, session, MenuIdSettings, "&Settings…", MaterialSymbols.Settings,
+            () => SettingsRequested?.Invoke(this, EventArgs.Empty));
+        AddMenuItem(menu, session, MenuIdQuit, "&Quit FineTune", MaterialSymbols.PowerSettingsNew,
+            () => QuitRequested?.Invoke(this, EventArgs.Empty));
+        Gdi.SetMenuDefaultItem(menu, MenuIdOpen, 0);
+    }
+
+    private static void BuildScenesMenu(IntPtr menu, MenuSession session, SceneManager scenes)
+    {
+        IntPtr sub = Gdi.CreatePopupMenu();
+        if (sub == IntPtr.Zero) return;
+        string? activeId = scenes.ActiveSceneId;
+        string? activeName = null;
+        if (scenes.Scenes.Count == 0)
+        {
+            AddInfoItem(sub, session, "No scenes yet — save one from the popup", MaterialSymbols.Info);
+        }
+        else
+        {
+            int index = 0;
+            foreach (Scene scene in scenes.Scenes.Take(MaxMenuScenes))
+            {
+                string id = scene.Id;
+                bool active = string.Equals(id, activeId, StringComparison.Ordinal);
+                if (active) activeName = scene.Name;
+                AddRadioItem(sub, session, MenuIdSceneBase + index, EscapeMnemonics(scene.Name), active,
+                    () => scenes.ApplyScene(id));
+                index++;
+            }
+            if (activeId is not null)
+            {
+                AddSeparator(sub);
+                AddMenuItem(sub, session, MenuIdSceneClear, "C&lear active scene", MaterialSymbols.Close, scenes.ClearActiveScene);
+            }
+        }
+        AddSubMenu(menu, session, sub, "S&cenes" + (activeName is null ? string.Empty : "\t" + EscapeMnemonics(activeName)),
+            MaterialSymbols.LibraryMusic, accent: activeName is not null);
+    }
+
+    private static void BuildSleepTimerMenu(IntPtr menu, MenuSession session, SleepTimerService sleep)
+    {
+        IntPtr sub = Gdi.CreatePopupMenu();
+        if (sub == IntPtr.Zero) return;
+        bool active = sleep.IsActive;
+        string remaining = active ? sleep.State.RemainingLabel : string.Empty;
+        if (active)
+        {
+            AddInfoItem(sub, session, "Ends in " + remaining, MaterialSymbols.Timer);
+            AddMenuItem(sub, session, MenuIdSleepExtend, "&Add 15 minutes", MaterialSymbols.Add,
+                () => sleep.Extend(TimeSpan.FromMinutes(15)));
+            AddMenuItem(sub, session, MenuIdSleepCancel, "&Turn off", MaterialSymbols.TimerOff, sleep.Cancel);
+            AddSeparator(sub);
+        }
+        int index = 0;
+        foreach (int minutes in SleepTimerService.PresetMinutes)
+        {
+            int m = minutes;
+            AddRadioItem(sub, session, MenuIdSleepPresetBase + index, FormatMinutes(m), isChecked: false,
+                () => sleep.StartMinutes(m));
+            index++;
+        }
+        AddSubMenu(menu, session, sub, "S&leep timer" + (active ? "\t" + remaining : string.Empty), MaterialSymbols.Bedtime,
+            accent: active);
+    }
+
+    /// <summary>"15 minutes", "1 hour", "1 hour 30 minutes".</summary>
+    internal static string FormatMinutes(int minutes)
+    {
+        var c = CultureInfo.CurrentCulture;
+        if (minutes < 60) return minutes.ToString(c) + (minutes == 1 ? " minute" : " minutes");
+        int hours = minutes / 60, rest = minutes % 60;
+        string h = hours.ToString(c) + (hours == 1 ? " hour" : " hours");
+        return rest == 0 ? h : h + " " + rest.ToString(c) + (rest == 1 ? " minute" : " minutes");
+    }
+
+    private static string EscapeMnemonics(string text) => text.Replace("&", "&&", StringComparison.Ordinal);
+
+    /// <summary>Theme of the menu: the FineTune Theme setting (System = Windows apps theme) and the M3 seed colours.</summary>
+    private MenuPalette ResolveMenuPalette()
+    {
+        bool dark = _settings.AppSettings.Appearance switch
+        {
+            AppearanceMode.Light => false,
+            AppearanceMode.Dark => true,
+            _ => !TrayIcon.IsAppsLightTheme(),
+        };
+        var theme = ThemeService.Current;
+        bool highContrast = theme.IsHighContrast;
+        if (theme.LightScheme is null || theme.DarkScheme is null)
+        {
+            // ThemeService not started (App starts it before the tray exists): neutral icons, system menu colours.
+            (byte, byte, byte) neutral = dark ? ((byte)0xCA, (byte)0xC4, (byte)0xD0) : ((byte)0x49, (byte)0x45, (byte)0x4F);
+            return new MenuPalette(dark, highContrast, 0, neutral, neutral, HasColors: false);
+        }
+        Windows.UI.Color bg = theme.GetColor(MaterialColorRole.SurfaceContainer, dark);
+        Windows.UI.Color icon = theme.GetColor(MaterialColorRole.OnSurfaceVariant, dark);
+        Windows.UI.Color accent = theme.GetColor(MaterialColorRole.Primary, dark);
+        uint colorRef = bg.R | ((uint)bg.G << 8) | ((uint)bg.B << 16);
+        return new MenuPalette(dark, highContrast, colorRef, (icon.R, icon.G, icon.B), (accent.R, accent.G, accent.B), HasColors: true);
+    }
+
+    private static void ApplyMenuBackground(IntPtr menu, MenuSession session)
+    {
+        IntPtr brush = Gdi.CreateSolidBrush(session.Palette.BackgroundColorRef);
+        if (brush == IntPtr.Zero) return;
+        session.GdiObjects.Add(brush);
+        var info = new MENUINFO
+        {
+            cbSize = (uint)sizeof(MENUINFO),
+            fMask = Gdi.MIM_BACKGROUND | Gdi.MIM_APPLYTOSUBMENUS,
+            hbrBack = brush,
+        };
+        Gdi.SetMenuInfo(menu, &info);
+    }
+
+    private static void AddMenuItem(IntPtr menu, MenuSession session, int id, string text, string? glyph, Action action,
+        bool isDefault = false, bool accent = false)
+    {
+        session.Actions[id] = action;
+        InsertItem(menu, session, id, text, glyph, Gdi.MFT_STRING, isDefault ? Gdi.MFS_DEFAULT : 0, IntPtr.Zero, accent);
+    }
+
+    private static void AddRadioItem(IntPtr menu, MenuSession session, int id, string text, bool isChecked, Action action)
+    {
+        session.Actions[id] = action;
+        // Radio items show the check bullet in the gutter instead of an icon.
+        InsertItem(menu, session, id, text, glyph: null, Gdi.MFT_STRING | Gdi.MFT_RADIOCHECK, isChecked ? Gdi.MFS_CHECKED : 0,
+            IntPtr.Zero, accent: false);
+    }
+
+    /// <summary>Disabled status row (Narrator still reads it).</summary>
+    private static void AddInfoItem(IntPtr menu, MenuSession session, string text, string? glyph)
+        => InsertItem(menu, session, 0, text, glyph, Gdi.MFT_STRING, Gdi.MFS_DISABLED, IntPtr.Zero, accent: false);
+
+    private static void AddSubMenu(IntPtr menu, MenuSession session, IntPtr sub, string text, string? glyph, bool accent)
+        => InsertItem(menu, session, 0, text, glyph, Gdi.MFT_STRING, 0, sub, accent);
+
+    private static void AddSeparator(IntPtr menu)
+    {
+        var item = new MENUITEMINFOW
+        {
+            cbSize = (uint)sizeof(MENUITEMINFOW),
+            fMask = Gdi.MIIM_FTYPE,
+            fType = Gdi.MFT_SEPARATOR,
+        };
+        Gdi.InsertMenuItemW(menu, (uint)Math.Max(0, Gdi.GetMenuItemCount(menu)), 1, &item);
+    }
+
+    private static void InsertItem(IntPtr menu, MenuSession session, int id, string text, string? glyph, uint type, uint state,
+        IntPtr subMenu, bool accent)
+    {
+        IntPtr bitmap = IntPtr.Zero;
+        if (glyph is not null)
+        {
+            bitmap = CreateMenuBitmap(glyph, session.IconSize, accent ? session.Palette.Accent : session.Palette.Icon);
+            if (bitmap != IntPtr.Zero) session.GdiObjects.Add(bitmap);
         }
         fixed (char* p = text)
         {
-            Gdi.AppendMenuW(menu, flags, (nuint)id, p);
+            var item = new MENUITEMINFOW
+            {
+                cbSize = (uint)sizeof(MENUITEMINFOW),
+                fMask = Gdi.MIIM_FTYPE | Gdi.MIIM_STRING | Gdi.MIIM_STATE | Gdi.MIIM_ID
+                        | (subMenu != IntPtr.Zero ? Gdi.MIIM_SUBMENU : 0) | (bitmap != IntPtr.Zero ? Gdi.MIIM_BITMAP : 0),
+                fType = type,
+                fState = state,
+                wID = (uint)id,
+                hSubMenu = subMenu,
+                dwTypeData = p,
+                cch = (uint)text.Length,
+                hbmpItem = bitmap,
+            };
+            Gdi.InsertMenuItemW(menu, (uint)Math.Max(0, Gdi.GetMenuItemCount(menu)), 1, &item);
         }
+    }
+
+    /// <summary>
+    /// 32-bpp premultiplied top-down DIB of a Material Symbols Rounded glyph (FILL 0, wght 400) tinted with
+    /// <paramref name="color"/>, <paramref name="size"/> px square (the tray's small-icon size = 16 dp × DPI). Returns
+    /// zero when the bundled font is unavailable (the item is then text-only).
+    /// </summary>
+    private static IntPtr CreateMenuBitmap(string glyph, int size, (byte R, byte G, byte B) color)
+    {
+        if (!EnsureSymbolsFont()) return IntPtr.Zero;
+        byte[] coverage;
+        try
+        {
+            coverage = RenderGlyphCoverage(glyph, size * Supersample, SymbolsFontFace);
+        }
+        catch (Exception ex) when (ex is Win32Exception or ExternalException)
+        {
+            Program.Log("Tray menu icon rendering failed: " + ex.Message);
+            return IntPtr.Zero;
+        }
+
+        var bih = new BITMAPINFOHEADER
+        {
+            biSize = (uint)sizeof(BITMAPINFOHEADER),
+            biWidth = size,
+            biHeight = -size, // top-down
+            biPlanes = 1,
+            biBitCount = 32,
+            biCompression = Win32.BI_RGB,
+        };
+        void* bits;
+        IntPtr bitmap = Win32.CreateDIBSection(IntPtr.Zero, &bih, Win32.DIB_RGB_COLORS, &bits, IntPtr.Zero, 0);
+        if (bitmap == IntPtr.Zero) return IntPtr.Zero;
+        if (bits == null)
+        {
+            Win32.DeleteObject(bitmap);
+            return IntPtr.Zero;
+        }
+
+        int big = size * Supersample;
+        const int samples = Supersample * Supersample;
+        byte* p = (byte*)bits;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                int sum = 0;
+                for (int sy = 0; sy < Supersample; sy++)
+                {
+                    int row = (y * Supersample + sy) * big + x * Supersample;
+                    for (int sx = 0; sx < Supersample; sx++) sum += coverage[row + sx];
+                }
+                int alpha = (sum + samples / 2) / samples;
+                int o = (y * size + x) * 4;
+                // Premultiplied alpha (menus blend 32-bpp item bitmaps with AlphaBlend semantics).
+                p[o] = (byte)((color.B * alpha + 127) / 255);
+                p[o + 1] = (byte)((color.G * alpha + 127) / 255);
+                p[o + 2] = (byte)((color.R * alpha + 127) / 255);
+                p[o + 3] = (byte)alpha;
+            }
+        }
+        return bitmap;
+    }
+
+    /// <summary>Loads the bundled Material Symbols Rounded font privately for GDI (once) and verifies GDI picks it.</summary>
+    private static bool EnsureSymbolsFont()
+    {
+        if (_symbolsFontState != 0) return _symbolsFontState > 0;
+        _symbolsFontState = -1;
+        string path = Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", SymbolsFontFile);
+        if (!File.Exists(path))
+        {
+            Program.Log("Tray menu icons disabled: " + path + " is missing.");
+            return false;
+        }
+        fixed (char* name = path)
+        {
+            if (Gdi.AddFontResourceExW(name, Gdi.FR_PRIVATE, IntPtr.Zero) <= 0)
+            {
+                Program.Log("Tray menu icons disabled: AddFontResourceEx failed for " + path + ".");
+                return false;
+            }
+        }
+
+        IntPtr hdc = Gdi.CreateCompatibleDC(IntPtr.Zero);
+        if (hdc == IntPtr.Zero) return false;
+        IntPtr font = CreateFont(SymbolsFontFace, 32);
+        try
+        {
+            if (font == IntPtr.Zero) return false;
+            IntPtr previous = Gdi.SelectObject(hdc, font);
+            char* buffer = stackalloc char[64];
+            buffer[0] = '\0';
+            string actual = Gdi.GetTextFaceW(hdc, 64, buffer) > 0 ? new string(buffer) : string.Empty;
+            Gdi.SelectObject(hdc, previous);
+            if (!string.Equals(actual, SymbolsFontFace, StringComparison.OrdinalIgnoreCase))
+            {
+                Program.Log("Tray menu icons disabled: GDI resolved '" + SymbolsFontFace + "' to '" + actual + "'.");
+                return false;
+            }
+            _symbolsFontState = 1;
+            return true;
+        }
+        finally
+        {
+            if (font != IntPtr.Zero) Win32.DeleteObject(font);
+            Gdi.DeleteDC(hdc);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MENUITEMINFOW
+    {
+        public uint cbSize;
+        public uint fMask;
+        public uint fType;
+        public uint fState;
+        public uint wID;
+        public IntPtr hSubMenu;
+        public IntPtr hbmpChecked;
+        public IntPtr hbmpUnchecked;
+        public nuint dwItemData;
+        public char* dwTypeData;
+        public uint cch;
+        public IntPtr hbmpItem;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MENUINFO
+    {
+        public uint cbSize;
+        public uint fMask;
+        public uint dwStyle;
+        public uint cyMax;
+        public IntPtr hbrBack;
+        public uint dwContextHelpID;
+        public nuint dwMenuData;
     }
 
     /// <summary>
@@ -652,8 +1078,21 @@ public sealed unsafe partial class TrayIconCoordinator : IDisposable
         public const uint DT_SINGLELINE = 0x20;
         public const uint DT_NOCLIP = 0x100;
         public const uint DT_NOPREFIX = 0x800;
-        public const uint MF_STRING = 0x0;
-        public const uint MF_SEPARATOR = 0x800;
+        public const uint MFT_STRING = 0x0;
+        public const uint MFT_RADIOCHECK = 0x200;
+        public const uint MFT_SEPARATOR = 0x800;
+        public const uint MFS_DISABLED = 0x3;
+        public const uint MFS_CHECKED = 0x8;
+        public const uint MFS_DEFAULT = 0x1000;
+        public const uint MIIM_STATE = 0x1;
+        public const uint MIIM_ID = 0x2;
+        public const uint MIIM_SUBMENU = 0x4;
+        public const uint MIIM_STRING = 0x40;
+        public const uint MIIM_BITMAP = 0x80;
+        public const uint MIIM_FTYPE = 0x100;
+        public const uint MIM_BACKGROUND = 0x2;
+        public const uint MIM_APPLYTOSUBMENUS = 0x80000000;
+        public const uint FR_PRIVATE = 0x10;
         public const uint TPM_LEFTALIGN = 0x0;
         public const uint TPM_RIGHTBUTTON = 0x2;
         public const uint TPM_RIGHTALIGN = 0x8;
@@ -697,8 +1136,19 @@ public sealed unsafe partial class TrayIconCoordinator : IDisposable
         public static partial IntPtr CreatePopupMenu();
 
         [LibraryImport("user32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool AppendMenuW(IntPtr hMenu, uint uFlags, nuint uIDNewItem, char* lpNewItem);
+        public static partial int InsertMenuItemW(IntPtr hmenu, uint item, int fByPosition, MENUITEMINFOW* lpmi);
+
+        [LibraryImport("user32.dll")]
+        public static partial int GetMenuItemCount(IntPtr hMenu);
+
+        [LibraryImport("user32.dll", SetLastError = true)]
+        public static partial int SetMenuInfo(IntPtr hmenu, MENUINFO* lpcmi);
+
+        [LibraryImport("gdi32.dll")]
+        public static partial IntPtr CreateSolidBrush(uint color);
+
+        [LibraryImport("gdi32.dll")]
+        public static partial int AddFontResourceExW(char* name, uint fl, IntPtr res);
 
         [LibraryImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]

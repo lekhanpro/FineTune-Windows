@@ -63,6 +63,31 @@ public sealed class AppSettings
     [JsonPropertyName("lastUpdateCheck")]
     public DateTimeOffset? LastUpdateCheck { get; set; }
 
+    /// <summary>v13: Material color seed "#RRGGBB"; null = follow the Windows accent color.</summary>
+    [JsonPropertyName("seedColor")]
+    public string? SeedColor { get; set; }
+
+    /// <summary>v13: Settings → Appearance "Translucent background" (Mica tint behind the popup). Off by default.</summary>
+    [JsonPropertyName("translucentBackground")]
+    public bool TranslucentBackground { get; set; }
+
+    /// <summary>Seed swatches offered next to "Windows accent".</summary>
+    public static IReadOnlyList<string> SeedColorSwatches { get; } = new[] { "#6750A4", "#0B57D0", "#146C2E", "#B3261E", "#8C5000", "#006A6A" };
+
+    /// <summary>"#rgb" / "#rrggbb" / "rrggbb" → "#RRGGBB"; anything else → null (Windows accent).</summary>
+    public static string? NormalizeSeedColor(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        string v = value.Trim().TrimStart('#');
+        if (v.Length == 3) v = string.Concat(v.Select(c => new string(c, 2)));
+        if (v.Length != 6 || !v.All(Uri.IsHexDigit)) return null;
+        return "#" + v.ToUpperInvariant();
+    }
+
+    /// <summary>Seed as 0xRRGGBB, or null when following the Windows accent.</summary>
+    [JsonIgnore]
+    public uint? SeedColorRgb => NormalizeSeedColor(SeedColor) is { } hex ? Convert.ToUInt32(hex[1..], 16) : null;
+
     /// <summary>Unknown keys from newer versions are preserved on save.</summary>
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
@@ -88,6 +113,7 @@ public sealed class AppSettings
         if (!Enum.IsDefined(VolumeHotkeyStep)) VolumeHotkeyStep = VolumeHotkeyStep.Normal;
         if (!Enum.IsDefined(Appearance)) Appearance = AppearanceMode.System;
         if (!Enum.IsDefined(PopupSize)) PopupSize = PopupSize.Comfortable;
+        SeedColor = NormalizeSeedColor(SeedColor);
 
         var shortcuts = new Dictionary<string, KeyBinding>(StringComparer.OrdinalIgnoreCase);
         if (CustomShortcuts is not null)

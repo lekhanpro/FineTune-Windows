@@ -12,6 +12,7 @@
 //     a destination format change (A2DP <-> HFP) only rebuilds that destination.
 // Control methods run on the engine worker; onPacket runs on the capture RT thread.
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -20,6 +21,7 @@
 #include "../src/Common.h"
 #include "../src/EngineTypes.h"
 #include "../src/WorkerThread.h"
+#include "../jam/SpectrumAnalyzer.h"
 #include "AppDspChain.h"
 #include "MultiDeviceRenderer.h"
 #include "ProcessLoopbackTap.h"
@@ -72,6 +74,13 @@ public:
     std::vector<std::wstring> destinations() const { return target_; }
     std::wstring primary() const { return target_.empty() ? std::wstring() : target_.front(); }
     float peak() const { return chain_.peak(); }
+    /// Jam Room: this tap renders the backing track (its post gain follows the jam's
+    /// level / mute / ducking).
+    void setBackingLinked(bool linked) { backingLinked_.store(linked, std::memory_order_relaxed); }
+    /// Worker: live post-EQ spectrum (enables the RT feed on first use).
+    void computeSpectrum(float* bins, int count);
+    /// Worker: stops the spectrum feed when it was not polled for `idleMs`.
+    void spectrumIdleCheck(uint64_t nowMs, uint64_t idleMs);
     DWORD pid() const { return pid_; }
     const std::wstring& appId() const { return appId_; }
     bool running() const { return running_; }
@@ -88,6 +97,9 @@ private:
     MultiDeviceRenderer renderer_;
     AppDspChain chain_;
     std::vector<float> processed_;  // RT scratch, sized in start()
+    jam::SpectrumAnalyzer spectrum_;
+    uint64_t spectrumLastRequest_ = 0;  // worker
+    std::atomic<bool> backingLinked_{false};
 
     bool running_ = false;
     bool hasApplied_ = false;

@@ -9,6 +9,10 @@
 #include "../ddc/DdcController.h"
 #include "../dsp/DeferredDeleter.h"
 #include "../dsp/VolumeMapping.h"
+#include "../jam/GainLinks.h"
+#include "../jam/JamSession.h"
+#include "../jam/RecordingManager.h"
+#include "../jam/SpectrumService.h"
 #include "../keys/FeedbackTone.h"
 #include "../keys/MediaKeyHook.h"
 #include "../tap/CrashGuard.h"
@@ -207,6 +211,11 @@ FT_RESULT Engine::startOnWorker(const std::wstring& journalPath) {
     systemSounds_ = std::make_unique<wasapi::SystemSoundsSession>(*devices_);
     taps_ = std::make_unique<tap::TapManager>(worker_, *devices_, *sessions_, *audioPolicy_, *crashGuard_, *volumes_);
     sessions_->setRouteResolver([this](DWORD rootPid) { return taps_ ? taps_->primaryDestinationFor(rootPid) : std::wstring(); });
+    jam_ = std::make_unique<jam::JamSession>(*devices_, [this](const std::wstring& appId) {
+        return sessions_ ? sessions_->rootPids(appId) : std::vector<DWORD>();
+    });
+    recordings_ = std::make_unique<jam::RecordingManager>();
+    spectrum_ = std::make_unique<jam::SpectrumService>();
 
     notifications_ = new wasapi::NotificationClient([this](const wasapi::DeviceNotification& n) {
         worker_.post([this, n]() { handleDeviceNotification(n); });
@@ -227,6 +236,16 @@ void Engine::stopOnWorker() {
         notifications_->Release();
         notifications_ = nullptr;
     }
+    // ABI 2 subsystems first: recorders finalize their files, the jam stops its streams.
+    if (recordings_) recordings_->shutdown();
+    if (jam_) jam_->stop();
+    recordings_.reset();
+    jam_.reset();
+    spectrum_.reset();
+    gainFollow_ = false;
+    jam::GainLinks::jamBackingGain().store(1.0f);
+    jam::GainLinks::sleepFade().store(1.0f);  // a restarted engine never inherits a fade
+    if (taps_) taps_->setBackingApp(std::wstring());
     if (taps_) taps_->shutdown();  // stops taps and restores every redirected app synchronously
     if (crashGuard_ && audioPolicy_) {
         wasapi::ProcessTree tree;
@@ -411,6 +430,13 @@ void Engine::scheduleHealth() {
     worker_.postDelayed(kHealthIntervalMs, [this]() {
         if (state_.load() != State::Running || !taps_) return;
         taps_->healthCheck();
+        if (jam_) {
+            jam_->healthCheck();
+            taps_->setBackingApp(jam_->activeBackingAppId());
+        }
+        if (recordings_) recordings_->reconcile(jam_.get());
+        if (spectrum_) spectrum_->sweep();
+        taps_->sweepSpectrum(jam::SpectrumService::kIdleMs);
         scheduleHealth();
     });
 }
@@ -763,6 +789,136 @@ FT_RESULT Engine::playVolumeFeedback(float volume01) {
 int32_t Engine::isVirtualSinkInstalled() {
     if (state_.load(std::memory_order_acquire) == State::Running) return sinkPresent_.load() ? 1 : 0;
     return tap::VirtualSinkDetector::probeInstalled() ? 1 : 0;
+}
+
+// ---------------------------------------------------------------- ABI 2: Jam Room
+
+void Engine::syncJamLinks() {
+    if (!taps_ || !jam_) return;
+    taps_->setBackingApp(jam_->activeBackingAppId());
+    if (recordings_) recordings_->reconcile(jam_.get());
+    ensureGainFollow();
+}
+
+bool Engine::gainFollowNeeded() const {
+    if (jam::GainLinks::sleepFade().load(std::memory_order_relaxed) < 1.0f) return true;
+    return jam_ && !jam_->activeBackingAppId().empty();
+}
+
+void Engine::ensureGainFollow() {
+    if (gainFollow_ || !taps_) return;
+    gainFollow_ = true;
+    worker_.postDelayed(50, [this]() {
+        gainFollow_ = false;
+        if (state_.load() != State::Running || !taps_) return;
+        taps_->applyGainMultipliers();  // also restores unity after the last change
+        if (gainFollowNeeded()) ensureGainFollow();
+    });
+}
+
+FT_RESULT Engine::jamConfigure(const FT_JamConfig* config) {
+    if (config == nullptr) return FT_E_INVALIDARG;
+    return onWorker([this, config]() -> FT_RESULT {
+        const FT_RESULT r = jam_->configure(*config);  // copies the strings
+        syncJamLinks();
+        return r;
+    });
+}
+
+FT_RESULT Engine::jamStart() {
+    return onWorker([this]() -> FT_RESULT {
+        const FT_RESULT r = jam_->start();
+        syncJamLinks();
+        return r;
+    });
+}
+
+FT_RESULT Engine::jamStop() {
+    return onWorker([this]() -> FT_RESULT {
+        jam_->stop();
+        syncJamLinks();  // finalizes jam recordings, unlinks the backing tap
+        return FT_OK;
+    });
+}
+
+FT_RESULT Engine::jamGetStatus(FT_JamStatus* status) {
+    if (status == nullptr) return FT_E_INVALIDARG;
+    return onWorker([this, status]() -> FT_RESULT {
+        jam_->status(status);
+        return FT_OK;
+    });
+}
+
+// ---------------------------------------------------------------- ABI 2: recorder
+
+uint32_t Engine::renderRateFor(const std::wstring& appId) {
+    // Cached records only: this runs per spectrum poll, so no endpoint probing here.
+    auto rateOf = [this](const std::wstring& uid) -> uint32_t {
+        auto it = deviceCache_.find(uid);
+        if (it == deviceCache_.end()) return 0;
+        const uint32_t r = it->second.sampleRate;
+        return r >= 8000 && r <= 384000 ? r : 0;
+    };
+    for (const SessionRecord& s : sessions_->snapshot()) {
+        if (!equalsNoCase(s.appId, appId)) continue;
+        if (!s.deviceUid.empty() && !devices_->isSinkId(s.deviceUid)) {
+            if (const uint32_t r = rateOf(s.deviceUid)) return r;
+        }
+        break;
+    }
+    if (const uint32_t r = rateOf(devices_->defaultPhysicalRender())) return r;
+    return 48000;
+}
+
+FT_RESULT Engine::startRecording(const FT_RecordingRequest* request, int32_t* recordingId) {
+    if (request == nullptr || recordingId == nullptr) return FT_E_INVALIDARG;
+    *recordingId = 0;
+    const int32_t source = request->source;
+    const int32_t countIn = request->countInBars;
+    const std::wstring appId = request->appId != nullptr ? request->appId : L"";
+    const std::wstring path = request->filePath != nullptr ? request->filePath : L"";
+    if (source < FT_REC_SOURCE_JAM_INPUT || source > FT_REC_SOURCE_APP) return FT_E_INVALIDARG;
+    if (source == FT_REC_SOURCE_APP && appId.empty()) return FT_E_INVALIDARG;
+    if (path.size() >= FT_RECORDING_PATH_CHARS) return FT_E_INVALIDARG;
+    return onWorker([this, source, countIn, appId, path, recordingId]() -> FT_RESULT {
+        if (source == FT_REC_SOURCE_APP) {
+            return recordings_->startApp(appId, sessions_->rootPids(appId), renderRateFor(appId), path, recordingId);
+        }
+        return recordings_->startJam(*jam_, source, countIn, path, recordingId);
+    });
+}
+
+FT_RESULT Engine::stopRecording(int32_t recordingId) {
+    return onWorker([this, recordingId]() { return recordings_->stop(recordingId); });
+}
+
+FT_RESULT Engine::getRecordingStatus(int32_t recordingId, FT_RecordingStatus* status) {
+    if (status == nullptr) return FT_E_INVALIDARG;
+    return onWorker([this, recordingId, status]() { return recordings_->status(recordingId, status); });
+}
+
+// ---------------------------------------------------------------- ABI 2: spectrum / sleep fade
+
+FT_RESULT Engine::getAppSpectrum(const wchar_t* appId, float* bins, int32_t binCount) {
+    if (appId == nullptr || appId[0] == L'\0' || bins == nullptr || binCount < 1 || binCount > FT_SPECTRUM_MAX_BINS) {
+        return FT_E_INVALIDARG;
+    }
+    const std::wstring id(appId);
+    return onWorker([this, id, bins, binCount]() -> FT_RESULT {
+        if (taps_->appSpectrum(id, bins, binCount)) return FT_OK;  // Tier A: post-EQ tap feed
+        return spectrum_->compute(id, sessions_->rootPids(id), renderRateFor(id), bins, binCount);
+    });
+}
+
+FT_RESULT Engine::setSleepFade(float gain01) {
+    if (!std::isfinite(gain01)) return FT_E_INVALIDARG;
+    const float g = std::min(1.0f, std::max(0.0f, gain01));
+    return onWorker([this, g]() -> FT_RESULT {
+        jam::GainLinks::sleepFade().store(g, std::memory_order_relaxed);  // taps pick it up per packet
+        taps_->applyGainMultipliers();                                    // sessions (Tier B / untapped)
+        ensureGainFollow();
+        return FT_OK;
+    });
 }
 
 }  // namespace ft

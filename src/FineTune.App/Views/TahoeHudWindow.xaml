@@ -2,8 +2,12 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
 <!--
-  Tahoe volume HUD (spec §5): 300 × 72 DIP, corner radius 22, Acrylic, interactive slider + wheel step.
-  Variants: device volume, per-app volume, per-app mute, "No controllable app" feedback.
+  Tahoe volume HUD, Material 3 Expressive "volume pill": 300 × 72 DIP, corner radius 36 (full), surfaceContainerHigh.
+  Device HUD (interactive): 48 DIP tonal icon button (mute toggle, error colours while muted or at 0 %), title +
+  tabular percentage, M3Slider (drag, wheel = volume step).
+  Per-app HUDs (read-only, click-through window): 48 DIP secondaryContainer disc with the app icon (generic app glyph
+  as fallback), title, then a speaker glyph + flat M3 linear progress + percentage (volume), a speaker glyph +
+  "Muted" / "Unmuted" (mute), or "Not controlled by FineTune".
 -->
 <Window
     x:Class="FineTune.Views.TahoeHudWindow"
@@ -11,141 +15,174 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:m3="using:FineTune.Material"
     mc:Ignorable="d">
 
-    <Window.SystemBackdrop>
-        <DesktopAcrylicBackdrop />
-    </Window.SystemBackdrop>
-
     <Grid
-        x:Name="RootGrid">
-        <Grid.Resources>
-            <ResourceDictionary>
-                <ResourceDictionary.ThemeDictionaries>
-                    <ResourceDictionary x:Key="Light">
-                        <!-- popupOverlay: white 50 % (light) -->
-                        <SolidColorBrush x:Key="HudOverlayBrush" Color="#80FFFFFF" />
-                        <SolidColorBrush x:Key="HudMuteBrush" Color="#D9FF3B30" />
-                    </ResourceDictionary>
-                    <ResourceDictionary x:Key="Dark">
-                        <!-- popupOverlay: black 40 % (dark) -->
-                        <SolidColorBrush x:Key="HudOverlayBrush" Color="#66000000" />
-                        <SolidColorBrush x:Key="HudMuteBrush" Color="#D9FF453A" />
-                    </ResourceDictionary>
-                    <ResourceDictionary x:Key="HighContrast">
-                        <SolidColorBrush x:Key="HudOverlayBrush" Color="{ThemeResource SystemColorWindowColor}" />
-                        <SolidColorBrush x:Key="HudMuteBrush" Color="{ThemeResource SystemColorHighlightColor}" />
-                    </ResourceDictionary>
-                </ResourceDictionary.ThemeDictionaries>
-            </ResourceDictionary>
-        </Grid.Resources>
+        x:Name="RootGrid"
+        AutomationProperties.Name="{x:Bind ViewModel.AccessibleText, Mode=OneWay}"
+        Background="{ThemeResource M3SurfaceContainerHigh}"
+        CornerRadius="36">
 
-        <!--  Content: popupOverlay tint over the Acrylic backdrop (resources above must be parsed first)  -->
         <Grid
             x:Name="ContentGrid"
-            Padding="16,8,16,8"
-            Background="{ThemeResource HudOverlayBrush}"
-            RowSpacing="4">
+            Padding="12,8,24,8"
+            ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="48" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-            <Grid.RowDefinitions>
-                <RowDefinition Height="20" />
-                <RowDefinition Height="32" />
-            </Grid.RowDefinitions>
+            <!--  Leading element: mute icon button (device) or app icon disc (per-app)  -->
+            <Grid
+                Grid.Column="0"
+                Width="48"
+                Height="48"
+                VerticalAlignment="Center">
+                <m3:M3IconButton
+                    x:Name="SpeakerButton"
+                    ButtonSize="48"
+                    Glyph="{x:Bind ViewModel.SpeakerSymbol, Mode=OneWay}"
+                    IconSize="24"
+                    IsDestructive="{x:Bind ViewModel.IsMuteIndicatorVisible, Mode=OneWay}"
+                    IsTabStop="False"
+                    Label="{x:Bind ViewModel.MuteButtonLabel, Mode=OneWay}"
+                    Variant="Tonal"
+                    Visibility="{x:Bind ViewModel.ShowsMuteButton, Mode=OneWay}" />
 
-            <!--  Row 0: bold device / app name + right-aligned tabular percentage  -->
-            <Grid Grid.Row="0" ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock
-                    x:Name="TitleText"
-                    Grid.Column="0"
-                    VerticalAlignment="Center"
-                    FontSize="14"
-                    FontWeight="SemiBold"
-                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                    MaxLines="1"
-                    Text="{x:Bind ViewModel.Title, Mode=OneWay}"
-                    TextTrimming="CharacterEllipsis" />
-                <TextBlock
-                    x:Name="PercentTextBlock"
-                    Grid.Column="1"
-                    MinWidth="40"
-                    VerticalAlignment="Center"
-                    FontSize="13"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="{x:Bind ViewModel.PercentText, Mode=OneWay}"
-                    TextAlignment="Right"
-                    Typography.NumeralAlignment="Tabular" />
+                <Border
+                    x:Name="AppIconHost"
+                    Background="{ThemeResource M3SecondaryContainer}"
+                    CornerRadius="24"
+                    Visibility="{x:Bind ViewModel.ShowsAppIcon, Mode=OneWay}">
+                    <Grid>
+                        <Image
+                            x:Name="AppIcon"
+                            Width="28"
+                            Height="28"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AccessibilityView="Raw"
+                            Visibility="Collapsed" />
+                        <m3:MaterialIcon
+                            x:Name="AppFallbackIcon"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Fill="True"
+                            Foreground="{ThemeResource M3OnSecondaryContainer}"
+                            Glyph="&#xE5C3;"
+                            Size="24" />
+                    </Grid>
+                </Border>
             </Grid>
 
-            <!--  Row 1: speaker glyph (click = mute) + slider, or the "not controlled" feedback  -->
-            <Grid Grid.Row="1" ColumnSpacing="6">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="32" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+            <Grid
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                RowSpacing="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="20" />
+                    <RowDefinition Height="32" />
+                </Grid.RowDefinitions>
 
-                <Button
-                    x:Name="SpeakerButton"
-                    Grid.Column="0"
-                    Width="32"
-                    Height="32"
-                    Padding="0"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Center"
-                    AutomationProperties.Name="Toggle mute"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    Click="OnSpeakerClick"
-                    CornerRadius="6"
-                    IsEnabled="{x:Bind ViewModel.IsControllable, Mode=OneWay}"
-                    IsTabStop="False">
-                    <Grid>
-                        <FontIcon
-                            x:Name="SpeakerIcon"
-                            FontFamily="Segoe Fluent Icons,Segoe MDL2 Assets"
-                            FontSize="18"
-                            Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                            Glyph="{x:Bind ViewModel.SpeakerGlyph, Mode=OneWay}"
+                <!--  Row 0: title (tail truncation) + right-aligned tabular percentage  -->
+                <Grid Grid.Row="0" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        x:Name="TitleText"
+                        Grid.Column="0"
+                        VerticalAlignment="Center"
+                        Foreground="{ThemeResource M3OnSurface}"
+                        MaxLines="1"
+                        Style="{StaticResource M3TitleSmallEmphasized}"
+                        Text="{x:Bind ViewModel.DisplayTitle, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                        x:Name="PercentTextBlock"
+                        Grid.Column="1"
+                        MinWidth="36"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AccessibilityView="Raw"
+                        Foreground="{ThemeResource M3OnSurfaceVariant}"
+                        Style="{StaticResource M3LabelLarge}"
+                        Text="{x:Bind ViewModel.PercentText, Mode=OneWay}"
+                        TextAlignment="Right"
+                        Typography.NumeralAlignment="Tabular" />
+                </Grid>
+
+                <!--  Row 1: [speaker glyph] slider (device) / progress (app volume) / status line (mute, not controlled)  -->
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Grid
+                        x:Name="InlineSpeaker"
+                        Grid.Column="0"
+                        Width="20"
+                        Margin="0,0,8,0"
+                        VerticalAlignment="Center"
+                        Visibility="{x:Bind ViewModel.ShowsInlineSpeaker, Mode=OneWay}">
+                        <m3:MaterialIcon
+                            Fill="True"
+                            Foreground="{ThemeResource M3Primary}"
+                            Glyph="{x:Bind ViewModel.SpeakerSymbol, Mode=OneWay}"
+                            Size="20"
                             Visibility="{x:Bind ViewModel.IsSpeakerGlyphVisible, Mode=OneWay}" />
-                        <!--  Mute indicator: system red at 85 % opacity  -->
-                        <FontIcon
-                            x:Name="MutedIcon"
-                            FontFamily="Segoe Fluent Icons,Segoe MDL2 Assets"
-                            FontSize="18"
-                            Foreground="{ThemeResource HudMuteBrush}"
-                            Glyph="{x:Bind ViewModel.SpeakerGlyph, Mode=OneWay}"
+                        <m3:MaterialIcon
+                            Fill="True"
+                            Foreground="{ThemeResource M3Error}"
+                            Glyph="{x:Bind ViewModel.SpeakerSymbol, Mode=OneWay}"
+                            Size="20"
                             Visibility="{x:Bind ViewModel.IsMuteIndicatorVisible, Mode=OneWay}" />
                     </Grid>
-                </Button>
 
-                <Slider
-                    x:Name="VolumeSlider"
-                    Grid.Column="1"
-                    VerticalAlignment="Center"
-                    AutomationProperties.Name="Volume"
-                    IsTabStop="False"
-                    IsThumbToolTipEnabled="False"
-                    LargeChange="10"
-                    Maximum="100"
-                    Minimum="0"
-                    SmallChange="1"
-                    StepFrequency="1"
-                    Value="{x:Bind ViewModel.SliderValue, Mode=TwoWay}"
-                    Visibility="{x:Bind ViewModel.IsControllable, Mode=OneWay}" />
+                    <m3:M3Slider
+                        x:Name="VolumeSlider"
+                        Grid.Column="1"
+                        Height="32"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="Volume"
+                        IsTabStop="False"
+                        LargeChange="10"
+                        Maximum="100"
+                        Minimum="0"
+                        Opacity="{x:Bind ViewModel.ContentOpacity, Mode=OneWay}"
+                        ShowStops="False"
+                        ShowValueLabel="False"
+                        SmallChange="{x:Bind ViewModel.SliderStep, Mode=OneWay}"
+                        StepFrequency="1"
+                        TrackThickness="12"
+                        Value="{x:Bind ViewModel.SliderValue, Mode=TwoWay}"
+                        Visibility="{x:Bind ViewModel.ShowsSlider, Mode=OneWay}" />
 
-                <TextBlock
-                    x:Name="FeedbackText"
-                    Grid.Column="1"
-                    VerticalAlignment="Center"
-                    FontSize="13"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    MaxLines="1"
-                    Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}"
-                    TextTrimming="CharacterEllipsis"
-                    Visibility="{x:Bind ViewModel.IsNoControllableApp, Mode=OneWay}" />
+                    <m3:M3WavyProgress
+                        x:Name="VolumeProgress"
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="Volume"
+                        IsWavy="False"
+                        Maximum="100"
+                        Opacity="{x:Bind ViewModel.ContentOpacity, Mode=OneWay}"
+                        Thickness="4"
+                        Value="{x:Bind ViewModel.ProgressValue, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.ShowsProgress, Mode=OneWay}" />
+
+                    <TextBlock
+                        x:Name="StatusText"
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Foreground="{ThemeResource M3OnSurfaceVariant}"
+                        MaxLines="1"
+                        Style="{StaticResource M3LabelLarge}"
+                        Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis"
+                        Visibility="{x:Bind ViewModel.ShowsStatusText, Mode=OneWay}" />
+                </Grid>
             </Grid>
         </Grid>
     </Grid>

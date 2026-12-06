@@ -41,7 +41,8 @@ typedef int32_t FT_RESULT;
 #define FT_E_UNSUPPORTED        -6
 #define FT_E_DEVICE_IN_USE      -7   /* exclusive / hog mode */
 
-#define FT_ENGINE_ABI_VERSION    1
+/* ABI 2 (additive): Jam Room, recorder, spectrum analyser, sleep fade (see bottom). */
+#define FT_ENGINE_ABI_VERSION    2
 #define FT_EQ_BANDS             10
 #define FT_AUTOEQ_MAX_FILTERS   10
 #define FT_MAX_MULTI_DEVICES     8
@@ -221,6 +222,151 @@ FT_API FT_RESULT FT_CALL FT_PlayVolumeFeedback(float volume01);    /* throttled 
 
 /* ---------- Driver ---------- */
 FT_API int32_t   FT_CALL FT_IsVirtualSinkInstalled(void);
+
+/* =====================================================================================
+ * ABI version 2 additions (additive; every v1 declaration above is unchanged).
+ * Byte offsets are given for the 64-bit (x64 / ARM64) layout; the engine static_asserts
+ * every size and offset (src/Exports.cpp) and the managed mirror must match exactly.
+ * ===================================================================================== */
+
+/* ---------- Jam Room ---------- */
+#define FT_JAM_BACKING_NONE      0
+
+typedef enum FT_JamChannelMode {           /* which capture channel(s) feed the room */
+    FT_JAM_INPUT_MONO_LEFT  = 0,           /* channel 1 only, played centred */
+    FT_JAM_INPUT_MONO_RIGHT = 1,           /* channel 2 only (falls back to 1 on mono devices) */
+    FT_JAM_INPUT_STEREO     = 2,           /* channels 1+2 as a stereo pair */
+    FT_JAM_INPUT_MONO_SUM   = 3            /* (1+2)/2, played centred */
+} FT_JamChannelMode;
+
+typedef enum FT_JamState {
+    FT_JAM_STOPPED = 0,
+    FT_JAM_RUNNING = 1,
+    FT_JAM_ERROR   = 2                     /* stream failed (device lost); see lastError */
+} FT_JamState;
+
+/* Complete Jam Room configuration. May be pushed at any time (before FT_JamStart or while
+   running); DSP parameters apply glitch-free, device / backing-app changes restart only the
+   affected stream. Out-of-range values are clamped. Size 160.                           */
+typedef struct FT_JamConfig {
+    const wchar_t* captureDeviceUid;   /*   0  NULL/"" = default capture endpoint (eConsole) */
+    const wchar_t* monitorDeviceUid;   /*   8  NULL/"" = default render endpoint (non-sink) */
+    const wchar_t* backingAppId;       /*  16  NULL/"" = no backing track; else an FT_SessionInfo.appId */
+    int32_t inputChannelMode;          /*  24  FT_JamChannelMode */
+    float   inputGainDb;               /*  28  [-24, +24] */
+    int32_t gateEnabled;               /*  32 */
+    float   gateThresholdDb;           /*  36  [-80, 0] dBFS */
+    FT_EQSettings eq;                  /*  40  10-band EQ (44 bytes, ends at 84) */
+    int32_t reverbEnabled;             /*  84 */
+    float   reverbMix;                 /*  88  0..1 wet amount (0 % .. 100 %) */
+    float   reverbRoomSize;            /*  92  0..1 (default 0.5) */
+    float   reverbDamping;             /*  96  0..1 (default 0.5) */
+    int32_t monitorEnabled;            /* 100  play the processed input on the monitor device */
+    float   monitorLevel;              /* 104  0..1 linear */
+    float   backingLevel;              /* 108  0..1 linear, applied to the backing app's audio */
+    int32_t backingMuted;              /* 112 */
+    int32_t duckEnabled;               /* 116  duck backing while the input plays */
+    float   duckDepthDb;               /* 120  [0, 18] attenuation (attack 50 ms, release 400 ms) */
+    int32_t metronomeEnabled;          /* 124  click audible on the monitor output */
+    float   metronomeBpm;              /* 128  [30, 300] beats (of beatUnit) per minute */
+    int32_t beatsPerBar;               /* 132  [1, 12]  (2/4 -> 2, 3/4 -> 3, 4/4 -> 4, 6/8 -> 6) */
+    int32_t beatUnit;                  /* 136  4 or 8 (x/8 with 6, 9, 12 beats: secondary accent every 3) */
+    int32_t accentFirstBeat;           /* 140 */
+    float   metronomeLevel;            /* 144  0..1 linear */
+    int32_t tunerEnabled;              /* 148 */
+    float   tunerA4Hz;                 /* 152  [415, 466] (default 440) */
+    int32_t reserved;                  /* 156  must be 0 */
+} FT_JamConfig;
+
+/* Polled by the UI (cheap; never blocks on audio threads). Size 80. */
+typedef struct FT_JamStatus {
+    int32_t state;                     /*   0  FT_JamState */
+    uint32_t sampleRate;               /*   4  capture/processing rate (0 when stopped) */
+    float   inputPeak;                 /*   8  0..1 smoothed, after input gain */
+    float   outputPeak;                /*  12  0..1 smoothed monitor output */
+    float   backingPeak;               /*  16  0..1 smoothed backing app level (after level/duck) */
+    float   duckGainDb;                /*  20  current ducking gain (<= 0) */
+    float   captureLatencyMs;          /*  24  capture buffer/period */
+    float   renderLatencyMs;           /*  28  monitor buffer + ring target */
+    float   totalLatencyMs;            /*  32  input-to-monitor estimate */
+    int32_t lowLatency;                /*  36  1 when IAudioClient3 minimum periods are in use */
+    int32_t metronomeBeat;             /*  40  beat within the bar 0..beatsPerBar-1, -1 = metronome off */
+    int32_t metronomeBar;              /*  44  bars since the metronome started (count-in bars are < 0) */
+    int32_t countInBeatsRemaining;     /*  48  > 0 while a recording count-in runs */
+    float   tunerHz;                   /*  52  detected fundamental, 0 = no pitch */
+    int32_t tunerMidiNote;             /*  56  -1 = none; name = n % 12 (0 = C), octave = n / 12 - 1 */
+    float   tunerCents;                /*  60  [-50, +50] from tunerMidiNote at tunerA4Hz */
+    float   tunerConfidence;           /*  64  0..1 (1 - YIN aperiodicity) */
+    int32_t backingActive;             /*  68  backing app is being captured */
+    int32_t lastError;                 /*  72  HRESULT of the last stream failure (0 = none) */
+    int32_t reserved;                  /*  76 */
+} FT_JamStatus;
+
+/* ---------- Recorder ---------- */
+#define FT_RECORDING_PATH_CHARS 260
+
+typedef enum FT_RecordingSource {
+    FT_REC_SOURCE_JAM_INPUT   = 0,     /* processed jam input (no metronome); needs a running jam */
+    FT_REC_SOURCE_JAM_BACKING = 1,     /* backing app as heard in the room; needs a running jam */
+    FT_REC_SOURCE_JAM_MIX     = 2,     /* input + backing */
+    FT_REC_SOURCE_APP         = 3      /* any app via process loopback (Tier A and B) */
+} FT_RecordingSource;
+
+typedef enum FT_RecordingState {
+    FT_REC_STATE_COUNT_IN  = 0,        /* waiting for the metronome count-in */
+    FT_REC_STATE_RECORDING = 1,
+    FT_REC_STATE_STOPPED   = 2,        /* file finalized */
+    FT_REC_STATE_FAILED    = 3         /* see lastError; the file is finalized if it was opened */
+} FT_RecordingState;
+
+/* Size 24. Output: WAV, 32-bit IEEE float, stereo, at the source rate (jam: capture device
+   rate; app: its render device rate). */
+typedef struct FT_RecordingRequest {
+    int32_t source;                    /*   0  FT_RecordingSource */
+    int32_t countInBars;               /*   4  jam sources: metronome count-in bars [0, 4] before writing */
+    const wchar_t* appId;              /*   8  FT_REC_SOURCE_APP: FT_SessionInfo.appId; else ignored */
+    const wchar_t* filePath;           /*  16  full .wav path; NULL/"" = %USERPROFILE%\Music\FineTune Jams\
+                                                 "FineTune <label> yyyy-MM-dd HH-mm-ss.wav" (folder created) */
+} FT_RecordingRequest;
+
+/* Size 568. Status of a recording stays queryable after it stopped (the 16 most recent). */
+typedef struct FT_RecordingStatus {
+    int32_t  state;                    /*   0  FT_RecordingState */
+    int32_t  source;                   /*   4  FT_RecordingSource */
+    uint32_t sampleRate;               /*   8 */
+    int32_t  channels;                 /*  12 */
+    uint64_t framesWritten;            /*  16 */
+    double   elapsedSeconds;           /*  24  framesWritten / sampleRate */
+    float    peak;                     /*  32  0..1 smoothed level of what is written */
+    uint32_t droppedFrames;            /*  36  frames lost because the writer fell behind */
+    int32_t  lastError;                /*  40  HRESULT / FT_RESULT of a failure (0 = none) */
+    int32_t  reserved;                 /*  44 */
+    wchar_t  filePath[FT_RECORDING_PATH_CHARS]; /* 48  NUL-terminated output path */
+} FT_RecordingStatus;
+
+/* ---------- Spectrum ---------- */
+#define FT_SPECTRUM_BINS       48      /* recommended bin count */
+#define FT_SPECTRUM_MAX_BINS  256
+
+/* ---------- ABI 2 functions ---------- */
+FT_API FT_RESULT FT_CALL FT_JamConfigure(const FT_JamConfig* config);
+FT_API FT_RESULT FT_CALL FT_JamStart(void);   /* FT_E_INVALIDARG if no capture device; HRESULT on stream failure */
+FT_API FT_RESULT FT_CALL FT_JamStop(void);    /* also stops jam-source recordings */
+FT_API FT_RESULT FT_CALL FT_JamGetStatus(FT_JamStatus* status);
+/* recordingId receives a positive id. Jam sources return FT_E_NOT_INITIALIZED when the jam is
+   not running; FT_REC_SOURCE_APP returns FT_E_NOT_FOUND when the app has no audio session and
+   FT_E_UNSUPPORTED below Windows build 20348. */
+FT_API FT_RESULT FT_CALL FT_StartRecording(const FT_RecordingRequest* request, int32_t* recordingId);
+FT_API FT_RESULT FT_CALL FT_StopRecording(int32_t recordingId);   /* finalizes the WAV (synchronous) */
+FT_API FT_RESULT FT_CALL FT_GetRecordingStatus(int32_t recordingId, FT_RecordingStatus* status);
+/* Live spectrum of an app, post-EQ (Tier A tap) or via process loopback (Tier B). Writes
+   binCount (1..FT_SPECTRUM_MAX_BINS) log-spaced bins covering 20 Hz .. min(20 kHz, Nyquist),
+   each 0..1 = dBFS mapped linearly from [-90, 0]. Capture starts on the first call and stops
+   2 s after the last; until data arrives the bins are 0. FT_E_NOT_FOUND = no such session. */
+FT_API FT_RESULT FT_CALL FT_GetAppSpectrum(const wchar_t* appId, float* bins, int32_t binCount);
+/* Global post-DSP multiplier for every managed app (sleep timer). 1 = off, 0 = silent.
+   Tier A: applied in each tap (ramped); Tier B: multiplied into the session volumes. */
+FT_API FT_RESULT FT_CALL FT_SetSleepFade(float gain01);
 
 #ifdef __cplusplus
 }

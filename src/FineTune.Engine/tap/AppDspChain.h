@@ -86,6 +86,11 @@ public:
     void beginCrossfade(CrossfadeState::Direction direction, double durationMs = kDefaultCrossfadeMs,
                         bool restart = false);
     void setStageObserver(DspStageObserver observer, void* user);
+    /// Post-DSP multiplier applied after stage 6 (sleep-timer fade, Jam Room backing level
+    /// and ducking), 0..1, ramped like the volume. A single atomic store: callable from any
+    /// one thread at a time, including the RT thread that runs process().
+    void setPostGain(float linear);
+    float postGain() const { return postGain_.load(std::memory_order_relaxed); }
 
     // ---- RT thread ----
     /// `in`: frames * inChannels, `out`: frames * outChannels. In-place (in == out) is
@@ -151,6 +156,8 @@ private:
     dsp::AutoEQProcessor autoEq_;
     loudness::LoudnessEqualizer loudnessEq_;
     loudness::LoudnessCompensator loudnessComp_;
+    std::atomic<float> postGain_;
+    double currentPostGain_;  // RT
 };
 
 }  // namespace tap

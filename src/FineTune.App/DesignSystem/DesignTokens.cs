@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
 
+using FineTune.Material;
 using FineTune.Models;
 using Windows.UI;
 
 namespace FineTune.DesignSystem;
 
 /// <summary>
-/// Spec §6 design tokens (the single source of truth for C# code; <c>ThemeResources.xaml</c> mirrors the colours as
-/// Light/Dark theme brushes). All sizes are DIPs (effective pixels).
+/// Popup design tokens (sizes, behaviour constants, texts). Since the Material 3 Expressive redesign every colour comes
+/// from the M3 colour roles of <see cref="ThemeService"/> (<c>{ThemeResource M3…}</c> / <c>ThemeService.GetBrush</c>);
+/// shapes mirror <see cref="M3Shapes"/>. The Fluent / acrylic colour tokens were retired. All sizes are DIPs.
 /// </summary>
 public static class DesignTokens
 {
@@ -28,106 +30,51 @@ public static class DesignTokens
     /// <summary>Gap between the popup and the taskbar / screen edge.</summary>
     public const double PopupScreenMargin = 12.0;
 
-    // ------------------------------------------------------------------ radii
+    // ------------------------------------------------------------------ shapes (M3 shape scale)
 
-    /// <summary>Outer popup corner radius.</summary>
-    public const double PopupCornerRadius = 12.0;
+    /// <summary>Outer popup corner radius (M3 extra-large, 28).</summary>
+    public const double PopupCornerRadius = M3Shapes.PopupValue;
 
-    /// <summary>Row (device / app / card) corner radius.</summary>
-    public const double RowCornerRadius = 10.0;
+    /// <summary>Row / card corner radius (M3 large-increased, 20).</summary>
+    public const double RowCornerRadius = M3Shapes.RowValue;
 
-    /// <summary>Button corner radius.</summary>
-    public const double ButtonCornerRadius = 6.0;
+    /// <summary>Inner recessed cards (EQ panel, inspector) inside a row card (M3 large, 16).</summary>
+    public const double InnerCardCornerRadius = M3Shapes.LargeValue;
 
-    /// <summary>Segmented pill (26 px tall → fully rounded).</summary>
-    public const double PillCornerRadius = 13.0;
+    /// <summary>Buttons are fully rounded (M3 full); value used for 40 dp buttons.</summary>
+    public const double ButtonCornerRadius = 20.0;
 
-    /// <summary>Capsule badges ("DEFAULT", multi-device count).</summary>
+    /// <summary>Header connected button group segments (40 dp tall → fully rounded outer corners).</summary>
+    public const double PillCornerRadius = 20.0;
+
+    /// <summary>Capsule badges ("DEFAULT", multi-device count) — M3 full.</summary>
     public const double CapsuleCornerRadius = 8.0;
 
     /// <summary>DWM draws its own system radius for <c>DWMWCP_ROUND</c>; at or above this requested radius we ask for Round.</summary>
     public const double DwmRoundThreshold = 8.0;
 
-    // ------------------------------------------------------------------ surface colours
-
-    /// <summary>popupOverlay light: white 50 %.</summary>
-    public static readonly Color PopupOverlayLight = Argb(0x80, 0xFF, 0xFF, 0xFF);
-
-    /// <summary>popupOverlay dark: black 40 %.</summary>
-    public static readonly Color PopupOverlayDark = Argb(0x66, 0x00, 0x00, 0x00);
-
-    /// <summary>hoverSurface light: black 11.5 %.</summary>
-    public static readonly Color HoverSurfaceLight = Argb(0x1D, 0x00, 0x00, 0x00);
-
-    /// <summary>hoverSurface dark: white 7 %.</summary>
-    public static readonly Color HoverSurfaceDark = Argb(0x12, 0xFF, 0xFF, 0xFF);
-
-    /// <summary>popupOverlay for the given theme.</summary>
-    public static Color PopupOverlay(bool dark) => dark ? PopupOverlayDark : PopupOverlayLight;
-
-    /// <summary>hoverSurface for the given theme.</summary>
-    public static Color HoverSurface(bool dark) => dark ? HoverSurfaceDark : HoverSurfaceLight;
-
-    /// <summary>Pressed row / button surface (light: black 16 %).</summary>
-    public static readonly Color PressedSurfaceLight = Argb(0x29, 0x00, 0x00, 0x00);
-
-    /// <summary>Pressed row / button surface (dark: white 10 %).</summary>
-    public static readonly Color PressedSurfaceDark = Argb(0x1A, 0xFF, 0xFF, 0xFF);
-
-    /// <summary>Opaque popup surface used when acrylic is unavailable (light).</summary>
-    public static readonly Color PopupFallbackLight = Argb(0xFF, 0xF3, 0xF3, 0xF3);
-
-    /// <summary>Opaque popup surface used when acrylic is unavailable (dark).</summary>
-    public static readonly Color PopupFallbackDark = Argb(0xFF, 0x20, 0x20, 0x20);
-
-    /// <summary>Acrylic tint (light) applied under <see cref="PopupOverlayLight"/>.</summary>
-    public static readonly Color AcrylicTintLight = Argb(0xFF, 0xF3, 0xF3, 0xF3);
-
-    /// <summary>Acrylic tint (dark) applied under <see cref="PopupOverlayDark"/>.</summary>
-    public static readonly Color AcrylicTintDark = Argb(0xFF, 0x2C, 0x2C, 0x2C);
-
-    /// <summary>Hairline row border revealed on hover / keyboard focus (light: black 8 %).</summary>
-    public static readonly Color HairlineLight = Argb(0x14, 0x00, 0x00, 0x00);
-
-    /// <summary>Hairline row border revealed on hover / keyboard focus (dark: white 10 %).</summary>
-    public static readonly Color HairlineDark = Argb(0x1A, 0xFF, 0xFF, 0xFF);
-
-    /// <summary>Recessed card (expanded EQ panel / inspector) light: black 5 %.</summary>
-    public static readonly Color RecessedLight = Argb(0x0D, 0x00, 0x00, 0x00);
-
-    /// <summary>Recessed card dark: black 18 %.</summary>
-    public static readonly Color RecessedDark = Argb(0x2E, 0x00, 0x00, 0x00);
-
-    /// <summary>Resting rows are flat: clear fill and border.</summary>
+    /// <summary>Resting surfaces are flat (transparent).</summary>
     public static readonly Color Clear = Argb(0x00, 0x00, 0x00, 0x00);
 
-    // ------------------------------------------------------------------ semantic colours
-
-    /// <summary>Mute indicator opacity (System Red at 85 %).</summary>
-    public const double MuteOpacity = 0.85;
-
-    /// <summary>System Red (light) at 85 %.</summary>
-    public static readonly Color MuteRedLight = Argb(0xD9, 0xFF, 0x3B, 0x30);
-
-    /// <summary>System Red (dark) at 85 %.</summary>
-    public static readonly Color MuteRedDark = Argb(0xD9, 0xFF, 0x45, 0x3A);
-
-    /// <summary>Fallback accent when <c>UISettings</c> is unavailable (Windows default blue).</summary>
+    /// <summary>Fallback seed / accent when <c>UISettings</c> is unavailable (Windows default blue).</summary>
     public static readonly Color FallbackAccent = Argb(0xFF, 0x00, 0x78, 0xD4);
+
+    /// <summary>Opacity of the popup surface when "Translucent background" is on (acrylic shows through).</summary>
+    public const double TranslucentSurfaceOpacity = 0.78;
 
     // ------------------------------------------------------------------ VU meter (VUMeter)
 
-    /// <summary>8 vertical segments.</summary>
+    /// <summary>8 rounded pills.</summary>
     public const int VUSegmentCount = 8;
 
-    /// <summary>Meter frame width (10 px).</summary>
-    public const double VUMeterWidth = 10.0;
+    /// <summary>Meter frame width.</summary>
+    public const double VUMeterWidth = 8.0;
 
-    /// <summary>Meter frame height (24 px).</summary>
-    public const double VUMeterHeight = 24.0;
+    /// <summary>Meter frame height.</summary>
+    public const double VUMeterHeight = 28.0;
 
-    /// <summary>Gap between segments.</summary>
-    public const double VUSegmentGap = 1.0;
+    /// <summary>Gap between pills.</summary>
+    public const double VUSegmentGap = 1.5;
 
     /// <summary>Logarithmic dB thresholds per segment (bottom → top).</summary>
     public static IReadOnlyList<double> VUThresholdsDb { get; } = new[] { -40.0, -30.0, -20.0, -14.0, -10.0, -6.0, -3.0, 0.0 };
@@ -153,20 +100,7 @@ public static class DesignTokens
     /// <summary>Floor of the meter scale (below the first threshold nothing is lit).</summary>
     public const double VUFloorDb = -60.0;
 
-    public static readonly Color VUGreenLight = Argb(0xFF, 0x34, 0xC7, 0x59);
-    public static readonly Color VUGreenDark = Argb(0xFF, 0x30, 0xD1, 0x58);
-    public static readonly Color VUYellowLight = Argb(0xFF, 0xFF, 0xCC, 0x00);
-    public static readonly Color VUYellowDark = Argb(0xFF, 0xFF, 0xD6, 0x0A);
-    public static readonly Color VUOrangeLight = Argb(0xFF, 0xFF, 0x95, 0x00);
-    public static readonly Color VUOrangeDark = Argb(0xFF, 0xFF, 0x9F, 0x0A);
-    public static readonly Color VURedLight = Argb(0xFF, 0xFF, 0x3B, 0x30);
-    public static readonly Color VURedDark = Argb(0xFF, 0xFF, 0x45, 0x3A);
-    public static readonly Color VUMutedLight = Argb(0xFF, 0x8E, 0x8E, 0x93);
-    public static readonly Color VUMutedDark = Argb(0xFF, 0x8E, 0x8E, 0x93);
-    public static readonly Color VUUnlitLight = Argb(0x1F, 0x00, 0x00, 0x00);
-    public static readonly Color VUUnlitDark = Argb(0x24, 0xFF, 0xFF, 0xFF);
-
-    /// <summary>Colour band of a segment: 0–3 green, 4–5 yellow, 6 orange, 7 red.</summary>
+    /// <summary>Colour band of a segment: 0–3 green, 4–5 yellow, 6 orange, 7 red (M3 semantic VU colours).</summary>
     public static VUSegmentColor VUSegmentBand(int segment) => segment switch
     {
         <= 3 => VUSegmentColor.Green,
@@ -175,64 +109,73 @@ public static class DesignTokens
         _ => VUSegmentColor.Red,
     };
 
-    public static Color VUColor(VUSegmentColor band, bool dark, bool muted)
+    /// <summary>Semantic resource key (<c>M3VuGreen</c> …) of a VU band.</summary>
+    public static string VUBrushKey(VUSegmentColor band) => band switch
     {
-        if (muted) return dark ? VUMutedDark : VUMutedLight;
-        return band switch
-        {
-            VUSegmentColor.Green => dark ? VUGreenDark : VUGreenLight,
-            VUSegmentColor.Yellow => dark ? VUYellowDark : VUYellowLight,
-            VUSegmentColor.Orange => dark ? VUOrangeDark : VUOrangeLight,
-            _ => dark ? VURedDark : VURedLight,
-        };
-    }
+        VUSegmentColor.Green => "M3VuGreen",
+        VUSegmentColor.Yellow => "M3VuYellow",
+        VUSegmentColor.Orange => "M3VuOrange",
+        _ => "M3VuRed",
+    };
 
     // ------------------------------------------------------------------ header / rows / controls
 
-    /// <summary>Output/Input segmented pill buttons (26 × 26).</summary>
-    public const double SegmentButtonSize = 26.0;
+    /// <summary>Output / Input / Jam connected button group height.</summary>
+    public const double SegmentButtonSize = 40.0;
 
-    /// <summary>Header icon buttons (Edit, Settings).</summary>
-    public const double HeaderButtonSize = 28.0;
+    /// <summary>Header icon buttons (Edit, Settings, overflow).</summary>
+    public const double HeaderButtonSize = 40.0;
 
     /// <summary>Minimum device / app row height.</summary>
-    public const double RowMinHeight = 44.0;
+    public const double RowMinHeight = 48.0;
 
     /// <summary>Row inner horizontal padding.</summary>
-    public const double RowPadding = 8.0;
+    public const double RowPadding = 10.0;
 
     /// <summary>Spacing between rows.</summary>
-    public const double RowSpacing = 2.0;
+    public const double RowSpacing = 4.0;
 
     /// <summary>Spacing between sections (Devices / Apps).</summary>
-    public const double SectionSpacing = 10.0;
+    public const double SectionSpacing = 12.0;
 
     /// <summary>Device badge (glyph tile) size.</summary>
-    public const double DeviceBadgeSize = 28.0;
+    public const double DeviceBadgeSize = 32.0;
 
     /// <summary>App icon size in rows.</summary>
-    public const double AppIconSize = 22.0;
+    public const double AppIconSize = 24.0;
 
-    /// <summary>Slider track thickness.</summary>
-    public const double SliderTrackHeight = 4.0;
+    /// <summary>M3 slider track thickness inside rows.</summary>
+    public const double SliderTrackHeight = 12.0;
 
-    /// <summary>Slider thumb diameter (visible on hover / drag).</summary>
-    public const double SliderThumbSize = 14.0;
+    /// <summary>Slider height inside rows (the M3 slider's own hit area).</summary>
+    public const double SliderThumbSize = 32.0;
 
-    /// <summary>Volume slider width inside rows.</summary>
-    public const double RowSliderWidth = 120.0;
+    /// <summary>Volume slider width inside rows (upstream 140).</summary>
+    public const double RowSliderWidth = 132.0;
 
     /// <summary>Width reserved for the "100%" percentage label.</summary>
     public const double PercentageWidth = 40.0;
 
     /// <summary>Small icon buttons inside rows (mute, EQ, picker...).</summary>
-    public const double RowButtonSize = 24.0;
+    public const double RowButtonSize = 32.0;
 
-    /// <summary>Glyph font size inside small buttons.</summary>
-    public const double RowGlyphSize = 13.0;
+    /// <summary>Glyph size inside small row buttons.</summary>
+    public const double RowGlyphSize = 20.0;
 
-    /// <summary>Inactive (pinned, not running) app row opacity.</summary>
-    public const double InactiveOpacity = 0.55;
+    /// <summary>Pinned-but-not-running app header opacity (upstream 0.6).</summary>
+    public const double InactiveOpacity = 0.6;
+
+    /// <summary>Hidden device header opacity in Edit Mode (upstream 0.5).</summary>
+    public const double HiddenDeviceOpacity = 0.5;
+
+    /// <summary>Ignored app icon opacity in the Edit Mode grid (upstream 0.4).</summary>
+    public const double IgnoredIconOpacity = 0.4;
+
+    /// <summary>Slider opacity while muted or at 0 % (upstream 0.5).</summary>
+    public const double MutedSliderOpacity = 0.5;
+
+    /// <summary>EQ bands opacity while the EQ is off (upstream 0.3, not interactive).</summary>
+    public const double EQDisabledOpacity = 0.3;
 
     // ------------------------------------------------------------------ EQ panel
 
@@ -240,7 +183,7 @@ public static class DesignTokens
     public const double EQSliderHeight = 120.0;
 
     /// <summary>Vertical band slider hit width.</summary>
-    public const double EQSliderWidth = 26.0;
+    public const double EQSliderWidth = 32.0;
 
     /// <summary>Number of graphic EQ bands.</summary>
     public const int EQBandCount = 10;
@@ -257,8 +200,8 @@ public static class DesignTokens
     /// <summary>dB per mouse-wheel notch on an EQ band.</summary>
     public const double EQWheelStepDb = 0.5;
 
-    /// <summary>Volume fraction per mouse-wheel notch on volume sliders (1 %).</summary>
-    public const double VolumeWheelStep = 0.01;
+    /// <summary>Volume fraction per mouse-wheel notch on volume sliders (upstream: a notch = 5 %).</summary>
+    public const double VolumeWheelStep = 0.05;
 
     /// <summary>Wheel / arrow step multiplier while Shift is held.</summary>
     public const double LargeStepMultiplier = 2.0;
@@ -274,7 +217,7 @@ public static class DesignTokens
 
     // ------------------------------------------------------------------ motion
 
-    /// <summary>Segmented pill indicator slide.</summary>
+    /// <summary>Connected button group selection change.</summary>
     public static readonly TimeSpan IndicatorSlideDuration = TimeSpan.FromMilliseconds(200);
 
     /// <summary>Hover reveal fade.</summary>
@@ -285,6 +228,12 @@ public static class DesignTokens
 
     /// <summary>Tray click arriving this soon after a light-dismiss closes instead of reopening.</summary>
     public static readonly TimeSpan ReopenDebounce = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>EQ toggles are ignored for this long after a toggle (upstream animation guard).</summary>
+    public static readonly TimeSpan EQToggleDebounce = TimeSpan.FromMilliseconds(400);
+
+    /// <summary>Mute pulse (scale 1.1) duration on every mute change.</summary>
+    public static readonly TimeSpan MutePulseDuration = TimeSpan.FromMilliseconds(250);
 
     // ------------------------------------------------------------------ links / text
 
@@ -297,6 +246,12 @@ public static class DesignTokens
     public const string TierBCalloutDetail = "Boost, EQ, AutoEQ, Loudness and multi-device output need the FineTune Virtual Audio Sink.";
 
     public const string FollowsDefaultLabel = "System Audio (Follows Windows default)";
+
+    public const string SystemAudioTitle = "System Audio";
+
+    public const string FollowsDefaultSubtitle = "Follows Windows default";
+
+    public const string NotInMultiModeSubtitle = "Not available in multi mode";
 
     public const string BluetoothOffHint = "Turn on Bluetooth to connect devices";
 

@@ -19,7 +19,10 @@ namespace FineTune;
 ///  2. <c>--cleanup-orphans</c>: headless CrashGuard pass (restores apps left redirected to the virtual sink by a crash),
 ///     used by the uninstaller / watchdog. Skipped while a primary FineTune instance is running.
 ///  3. Single instance: a secondary launch forwards its arguments (finetune:// URLs, re-launch) to the primary and exits.
-///  4. XAML bootstrap: XamlCheckProcessRequirements → ComWrappers → Application.Start on a DispatcherQueue sync context.
+///  4. Developer / test modes (<see cref="LaunchOptions"/>): <c>--screenshots &lt;dir&gt;</c>, <c>--fake-engine</c> and
+///     <c>--gallery</c> skip the single-instance claim (they never own the tray icon, hotkeys or finetune:// URLs) so they
+///     can run next to an installed FineTune.
+///  5. XAML bootstrap: XamlCheckProcessRequirements → ComWrappers → Application.Start on a DispatcherQueue sync context.
 /// </summary>
 public static class Program
 {
@@ -38,6 +41,12 @@ public static class Program
         if (args.Any(a => string.Equals(a?.Trim(), CleanupOrphansArgument, StringComparison.OrdinalIgnoreCase)))
         {
             return RunOrphanCleanup(skipWhenPrimaryRunning: true);
+        }
+
+        var options = LaunchOptions.Parse(args);
+        if (options.IsIsolatedMode)
+        {
+            return RunIsolated(options);
         }
 
         var single = new SingleInstanceService();
@@ -73,10 +82,36 @@ public static class Program
         {
             var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
             SynchronizationContext.SetSynchronizationContext(context);
-            _ = new App(single, activation);
+            _ = new App(single, activation, options);
         });
 
         single.Dispose();
+        return 0;
+    }
+
+    /// <summary>
+    /// <c>--screenshots</c> / <c>--gallery</c> / <c>--fake-engine</c>: no single-instance claim, no tray / hotkeys / URL
+    /// registration. Screenshot mode ends the dispatcher loop once the PNGs were written (failures are listed in
+    /// <c>errors.txt</c>) and the process exits with code 0.
+    /// </summary>
+    private static int RunIsolated(LaunchOptions options)
+    {
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            Log("Unhandled exception (" + options.Describe() + ", terminating=" + e.IsTerminating + "): " + e.ExceptionObject);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            Log("Unobserved task exception (" + options.Describe() + "): " + e.Exception);
+            e.SetObserved();
+        };
+
+        XamlCheckProcessRequirements();
+        WinRT.ComWrappersSupport.InitializeComWrappers();
+        Application.Start(initParams =>
+        {
+            var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
+            SynchronizationContext.SetSynchronizationContext(context);
+            _ = new App(single: null, new ActivationArguments(Array.Empty<string>(), ShowPopup: false, Background: true), options);
+        });
         return 0;
     }
 
@@ -170,4 +205,93 @@ public static class Program
     [DllImport("Microsoft.ui.xaml.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static extern void XamlCheckProcessRequirements();
+}
+
+/// <summary>
+/// Developer / test launch modes (parsed by <see cref="Program"/>, consumed by <see cref="App"/>):
+/// <list type="bullet">
+/// <item><c>--fake-engine</c>: <see cref="FakeAudioEngine"/> sample data instead of FineTune.Engine.dll; settings live in
+/// <c>%LOCALAPPDATA%\FineTune\FakeEngine\settings.json</c> (never the real settings file). Shows the popup.</item>
+/// <item><c>--screenshots &lt;dir&gt;</c> (implies the fake engine): renders every screen off-screen (x = −32000, never
+/// activated) in light and dark to <c>&lt;dir&gt;\&lt;screen&gt;-&lt;theme&gt;.png</c>, logs failures to
+/// <c>&lt;dir&gt;\errors.txt</c> and exits with code 0.</item>
+/// <item><c>--gallery</c>: opens the Material 3 gallery window (debug).</item>
+/// </list>
+/// </summary>
+public sealed record LaunchOptions(string? ScreenshotDirectory, bool FakeEngine, bool Gallery)
+{
+    public const string ScreenshotsArgument = "--screenshots";
+    public const string FakeEngineArgument = "--fake-engine";
+    public const string GalleryArgument = "--gallery";
+
+    public static LaunchOptions Default { get; } = new(null, false, false);
+
+    /// <summary>True when screenshots are requested.</summary>
+    public bool IsScreenshotMode => ScreenshotDirectory is not null;
+
+    /// <summary>Modes that must not claim the single instance (tray icon, hotkeys, URL protocol).</summary>
+    public bool IsIsolatedMode => IsScreenshotMode || FakeEngine || Gallery;
+
+    /// <summary>The fake engine is used for <c>--fake-engine</c> and for screenshots.</summary>
+    public bool UseFakeEngine => FakeEngine || IsScreenshotMode;
+
+    public string Describe()
+    {
+        var parts = new List<string>();
+        if (IsScreenshotMode) parts.Add(ScreenshotsArgument + " \"" + ScreenshotDirectory + "\"");
+        if (FakeEngine) parts.Add(FakeEngineArgument);
+        if (Gallery) parts.Add(GalleryArgument);
+        return parts.Count == 0 ? "normal" : string.Join(' ', parts);
+    }
+
+    /// <summary>Parses the developer switches; other arguments (finetune:// URLs, --background) are ignored here.</summary>
+    public static LaunchOptions Parse(IReadOnlyList<string?>? args)
+    {
+        if (args is null || args.Count == 0) return Default;
+        string? screenshots = null;
+        bool fake = false, gallery = false;
+        for (int i = 0; i < args.Count; i++)
+        {
+            string a = (args[i] ?? string.Empty).Trim().Trim('"');
+            if (a.Length == 0) continue;
+            if (a.StartsWith(ScreenshotsArgument + "=", StringComparison.OrdinalIgnoreCase))
+            {
+                screenshots = NormalizeDirectory(a[(ScreenshotsArgument.Length + 1)..]);
+            }
+            else if (string.Equals(a, ScreenshotsArgument, StringComparison.OrdinalIgnoreCase))
+            {
+                string? next = i + 1 < args.Count ? args[i + 1]?.Trim().Trim('"') : null;
+                if (!string.IsNullOrEmpty(next) && !next.StartsWith("--", StringComparison.Ordinal))
+                {
+                    screenshots = NormalizeDirectory(next);
+                    i++;
+                }
+                else
+                {
+                    screenshots = NormalizeDirectory(Path.Combine(AppContext.BaseDirectory, "screenshots"));
+                }
+            }
+            else if (string.Equals(a, FakeEngineArgument, StringComparison.OrdinalIgnoreCase))
+            {
+                fake = true;
+            }
+            else if (string.Equals(a, GalleryArgument, StringComparison.OrdinalIgnoreCase))
+            {
+                gallery = true;
+            }
+        }
+        return new LaunchOptions(screenshots, fake, gallery);
+    }
+
+    private static string NormalizeDirectory(string path)
+    {
+        try
+        {
+            return Path.GetFullPath(Environment.ExpandEnvironmentVariables(path));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return Path.Combine(AppContext.BaseDirectory, "screenshots");
+        }
+    }
 }

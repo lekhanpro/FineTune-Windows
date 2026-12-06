@@ -14,9 +14,13 @@ namespace FineTune.ViewModels;
 /// One device row (Output / Input tab, Normal and Edit Mode). Wraps an <see cref="AudioDevice"/>; every mutation
 /// goes through <see cref="AudioEngineCoordinator"/>. Volume semantics follow the device tier (identity for
 /// Hardware/DDC, slider for Software) — the coordinator applies the mapping.
+/// Glyph properties are Material Symbols Rounded code points (<see cref="M3Glyphs"/>) since the M3 redesign.
 /// </summary>
 public sealed partial class DeviceRowViewModel : ObservableObject, INavigableRow
 {
+    /// <summary>Volume restored when unmuting a device that sits at 0 % (upstream DeviceRow / InputDeviceRow).</summary>
+    public const double UnmuteFromZeroVolume = 0.5;
+
     private readonly AudioEngineCoordinator _coordinator;
     private readonly TrayPopupViewModel _owner;
     private readonly IClock _clock;
@@ -63,12 +67,18 @@ public sealed partial class DeviceRowViewModel : ObservableObject, INavigableRow
         get => _digitBuffer;
         set
         {
-            if (SetProperty(ref _digitBuffer, value)) OnPropertyChanged(nameof(PercentText));
+            if (!SetProperty(ref _digitBuffer, value)) return;
+            OnPropertyChanged(nameof(PercentText));
+            OnPropertyChanged(nameof(HasDigitBuffer));
         }
     }
 
+    /// <summary>The popup-owned keyboard digit buffer targets this row (EditablePercentage editing style).</summary>
+    public bool HasDigitBuffer => _digitBuffer is not null;
+
     public void StepVolume(int direction, bool largeStep) => _coordinator.StepDeviceVolume(Device.Uid, direction, largeStep);
 
+    /// <summary>Digit entry / EditablePercentage commit (0..100). Raising the volume of a muted device unmutes it.</summary>
     public void SetVolumePercent(int percent)
     {
         double v = VolumeMapping.FromPercent(Math.Clamp(percent, 0, 100));
@@ -76,6 +86,7 @@ public sealed partial class DeviceRowViewModel : ObservableObject, INavigableRow
         if (Device.IsMuted && v > VolumeMapping.MuteThreshold) _coordinator.SetDeviceMuted(Device.Uid, false);
     }
 
+    /// <summary>Keyboard M: plain mute toggle (upstream keyboard path).</summary>
     void INavigableRow.ToggleMute() => _coordinator.ToggleDeviceMute(Device.Uid);
 
     // ------------------------------------------------------------------ display
@@ -88,13 +99,13 @@ public sealed partial class DeviceRowViewModel : ObservableObject, INavigableRow
 
     public bool IsInput => Device.IsInput;
 
-    /// <summary>Custom icon gallery key (null = automatic icon).</summary>
+    /// <summary>Custom icon catalog key (null = automatic icon).</summary>
     public string? IconOverride => Device.IconOverride;
 
     public bool IsDefault => Device.IsDefault;
 
-    /// <summary>Segoe Fluent glyph (icon override wins).</summary>
-    public string Glyph => Glyphs.ForDevice(Device);
+    /// <summary>Material Symbols device glyph (icon override wins).</summary>
+    public string Glyph => M3Glyphs.ForDevice(Device);
 
     /// <summary>AutoEQ subtitle: "Profile" / "Profile (off)" (output devices only).</summary>
     public string? Subtitle => Device.IsOutput ? Device.AutoEQSubtitle : null;
@@ -105,6 +116,9 @@ public sealed partial class DeviceRowViewModel : ObservableObject, INavigableRow
     public bool ShowAutoEQButton => Device.IsOutput && Device.SupportsAutoEQ;
 
     public bool IsAutoEQActive => Device.AutoEQEnabled && !string.IsNullOrEmpty(Device.AutoEQProfileId);
+
+    /// <summary>AutoEQ wand tooltip / Narrator name (upstream <c>AutoEQPicker</c>).</summary>
+    public static string AutoEQToolTip(bool isOpen) => isOpen ? "Close AutoEQ" : "AutoEQ correction";
 
     /// <summary>Slider value 0..1 (local while dragging so device round-trips never fight the pointer).</summary>
     public double Volume
@@ -117,18 +131,25 @@ public sealed partial class DeviceRowViewModel : ObservableObject, INavigableRow
             if (Math.Abs(v - Device.Volume) < 1e-9 && !_isDragging) return;
             _coordinator.SetDeviceVolume(Device.Uid, v);
             if (Device.IsMuted && v > VolumeMapping.MuteThreshold) _coordinator.SetDeviceMuted(Device.Uid, false);
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(VolumePercent));
-            OnPropertyChanged(nameof(PercentText));
+            RaiseVolumeChanged();
         }
     }
 
     public int VolumePercent => VolumeMapping.ToPercent(Volume);
 
-    /// <summary>"75%" or the keyboard digit buffer ("7_").</summary>
+    /// <summary>"75%" or the keyboard digit buffer ("7%").</summary>
     public string PercentText => _digitBuffer is not null ? _digitBuffer + "%" : VolumePercent + "%";
 
+    /// <summary>Slider automation status ("75%").</summary>
+    public static string FormatPercent(double volume01) => VolumeMapping.ToPercent(volume01) + "%";
+
     public bool IsMuted => Device.IsMuted;
+
+    /// <summary>
+    /// Upstream <c>showMutedIcon</c>: muted <b>or</b> at 0 %. Drives the mute glyph, the VU muted colour, the slider
+    /// dim (50 %) and the percentage colour.
+    /// </summary>
+    public bool IsSilent => Device.IsMuted || VolumePercent == 0;
 
     public bool IsHidden => Device.IsHidden;
 
@@ -140,8 +161,14 @@ public sealed partial class DeviceRowViewModel : ObservableObject, INavigableRow
     /// <summary>Number of devices in this flow (EditablePriority maximum).</summary>
     public int PriorityMaximum => Math.Max(1, _coordinator.Devices(Device.Flow).Count);
 
-    /// <summary>Hidden devices are dimmed in Edit Mode.</summary>
-    public double RowOpacity => _isEditMode && Device.IsHidden ? DesignTokens.InactiveOpacity : 1.0;
+    /// <summary>Edit Mode header dim: hidden, non-default devices at 0.5 (upstream). The inspector is not dimmed.</summary>
+    public double RowOpacity => _isEditMode && Device.IsHidden && !Device.IsDefault ? DesignTokens.HiddenDeviceOpacity : 1.0;
+
+    /// <summary>Same value as <see cref="RowOpacity"/>, applied to the Edit Mode header only.</summary>
+    public double HeaderOpacity => RowOpacity;
+
+    /// <summary>Normal Mode default device: the row uses the M3 selected surface (<c>secondaryContainer</c>).</summary>
+    public bool IsSelectedSurface => Device.IsDefault && !_isEditMode;
 
     public bool IsEditMode
     {
@@ -151,13 +178,19 @@ public sealed partial class DeviceRowViewModel : ObservableObject, INavigableRow
             if (!SetProperty(ref _isEditMode, value)) return;
             OnPropertyChanged(nameof(IsNormalMode));
             OnPropertyChanged(nameof(RowOpacity));
+            OnPropertyChanged(nameof(HeaderOpacity));
+            OnPropertyChanged(nameof(IsSelectedSurface));
+            OnPropertyChanged(nameof(NameToolTip));
             if (!value) IsInspectorExpanded = false;
         }
     }
 
     public bool IsNormalMode => !_isEditMode;
 
-    /// <summary>Inline Device Inspector (Edit Mode `info.circle` ↔ `xmark`).</summary>
+    /// <summary>Name tooltip: the device name (Normal Mode) or the device UID (Edit Mode, upstream <c>.help(uid)</c>).</summary>
+    public string NameToolTip => _isEditMode ? Device.Uid : Device.Name;
+
+    /// <summary>Inline Device Inspector (Edit Mode `info` ↔ `close`).</summary>
     public bool IsInspectorExpanded
     {
         get => _isInspectorExpanded;
@@ -170,19 +203,31 @@ public sealed partial class DeviceRowViewModel : ObservableObject, INavigableRow
                 _owner.OnInspectorExpanded(this);
             }
             OnPropertyChanged(nameof(InspectorToggleGlyph));
+            OnPropertyChanged(nameof(InspectorToolTip));
+            OnPropertyChanged(nameof(InspectorAutomationName));
             _owner.OnInspectorStateChanged();
         }
     }
 
-    public string InspectorToggleGlyph => _isInspectorExpanded ? Glyphs.Close : Glyphs.Info;
+    public string InspectorToggleGlyph => _isInspectorExpanded ? M3Glyphs.Close : M3Glyphs.Info;
+
+    /// <summary>"Device inspector" / "Close device inspector" (upstream tooltips).</summary>
+    public string InspectorToolTip => _isInspectorExpanded ? "Close device inspector" : "Device inspector";
+
+    /// <summary>"Open device inspector" / "Close device inspector" (upstream accessibility labels).</summary>
+    public string InspectorAutomationName => _isInspectorExpanded ? "Close device inspector" : "Open device inspector";
 
     public DeviceInspectorViewModel Inspector => _inspector ??= new DeviceInspectorViewModel(Device, _coordinator, _clock, _owner.Dispatcher);
 
     public AutoEQPickerViewModel AutoEQPicker => _autoEQPicker ??= _owner.CreateAutoEQPicker(Device);
 
-    public string HiddenGlyph => Device.IsHidden ? Glyphs.EyeSlash : Glyphs.Eye;
+    public string HiddenGlyph => Device.IsHidden ? M3Glyphs.VisibilityOff : M3Glyphs.Visibility;
 
-    public string HiddenToolTip => Device.IsDefault ? "The default device is always visible" : Device.IsHidden ? "Show device" : "Hide device";
+    /// <summary>Upstream tooltips: "Cannot hide the default device" / "Show in main view" / "Hide from main view".</summary>
+    public string HiddenToolTip => Device.IsDefault ? "Cannot hide the default device" : Device.IsHidden ? "Show in main view" : "Hide from main view";
+
+    /// <summary>Narrator name of the hide toggle (drops the "Cannot…" variant).</summary>
+    public string HiddenAutomationName => Device.IsHidden ? "Show in main view" : "Hide from main view";
 
     // ------------------------------------------------------------------ commands
 
@@ -195,8 +240,25 @@ public sealed partial class DeviceRowViewModel : ObservableObject, INavigableRow
         _coordinator.SetDefaultDevice(Device.Uid, Device.Flow);
     }
 
+    /// <summary>
+    /// Mute button (upstream rules): while showing muted (<see cref="IsSilent"/>), a 0 % device first goes back to
+    /// 50 %, then the mute is cleared if set; otherwise the device is muted. The volume is set through the coordinator
+    /// directly, so the slider's own "raise unmutes" path cannot toggle the mute a second time.
+    /// </summary>
     [RelayCommand]
-    private void ToggleMute() => _coordinator.ToggleDeviceMute(Device.Uid);
+    private void ToggleMute()
+    {
+        if (IsSilent)
+        {
+            if (VolumePercent == 0) _coordinator.SetDeviceVolume(Device.Uid, UnmuteFromZeroVolume);
+            if (Device.IsMuted) _coordinator.SetDeviceMuted(Device.Uid, false);
+        }
+        else
+        {
+            _coordinator.SetDeviceMuted(Device.Uid, true);
+        }
+        RaiseVolumeChanged();
+    }
 
     [RelayCommand]
     private void ToggleHidden()
@@ -208,17 +270,17 @@ public sealed partial class DeviceRowViewModel : ObservableObject, INavigableRow
     [RelayCommand]
     private void ToggleInspector() => IsInspectorExpanded = !IsInspectorExpanded;
 
-    /// <summary>EditablePriority commit (1-based number typed by the user).</summary>
+    /// <summary>EditablePriority commit (1-based number typed by the user; the control only commits valid numbers).</summary>
     public void SetPriorityNumber(int number)
     {
         int count = _coordinator.Devices(Device.Flow).Count;
-        if (count == 0) return;
-        int index = Math.Clamp(number, 1, count) - 1;
+        if (count == 0 || number < 1 || number > count) return;
+        int index = number - 1;
         if (index == Device.PriorityIndex) return;
         _coordinator.MoveDevicePriority(Device.Flow, Device.Uid, index);
     }
 
-    /// <summary>DeviceIconPicker: gallery key, or null for the automatic icon.</summary>
+    /// <summary>DeviceIconPicker: catalog key, or null for the automatic icon.</summary>
     public void SetIconOverride(string? key) => _coordinator.SetDeviceIconOverride(Device.Uid, key);
 
     public void BeginVolumeDrag()
@@ -232,9 +294,7 @@ public sealed partial class DeviceRowViewModel : ObservableObject, INavigableRow
         if (!_isDragging) return;
         _isDragging = false;
         // Resync with whatever the endpoint actually settled on (quantized USB DAC steps etc.).
-        OnPropertyChanged(nameof(Volume));
-        OnPropertyChanged(nameof(VolumePercent));
-        OnPropertyChanged(nameof(PercentText));
+        RaiseVolumeChanged();
     }
 
     /// <summary>The owner rebuilt the device list (device count may have changed).</summary>
@@ -243,8 +303,11 @@ public sealed partial class DeviceRowViewModel : ObservableObject, INavigableRow
     /// <summary>Engine tier changed (AutoEQ Tier B callout).</summary>
     internal void NotifyTierChanged() => _autoEQPicker?.NotifyTierChanged();
 
-    /// <summary>Called at 30 fps while the popup is visible.</summary>
-    public void UpdateMeter(TimeSpan now) => Meter.Update(Device.IsMuted ? 0.0 : Device.PeakLevel, now);
+    /// <summary>
+    /// Called at 30 fps while the popup is visible. The live peak is fed even while muted so the meter can show
+    /// "signal present, silenced" in the muted colour (the meter is bound to <see cref="IsSilent"/>).
+    /// </summary>
+    public void UpdateMeter(TimeSpan now) => Meter.Update(Device.PeakLevel, now);
 
     public void Detach()
     {
@@ -255,17 +318,33 @@ public sealed partial class DeviceRowViewModel : ObservableObject, INavigableRow
         _autoEQPicker?.Detach();
     }
 
+    private void RaiseVolumeChanged()
+    {
+        OnPropertyChanged(nameof(Volume));
+        OnPropertyChanged(nameof(VolumePercent));
+        OnPropertyChanged(nameof(PercentText));
+        OnPropertyChanged(nameof(IsSilent));
+    }
+
     private void OnDevicePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         switch (e.PropertyName)
         {
             case nameof(AudioDevice.Name):
                 OnPropertyChanged(nameof(Name));
+                OnPropertyChanged(nameof(NameToolTip));
+                break;
+            case nameof(AudioDevice.Uid):
+                OnPropertyChanged(nameof(Uid));
+                OnPropertyChanged(nameof(NameToolTip));
                 break;
             case nameof(AudioDevice.IsDefault):
                 OnPropertyChanged(nameof(IsDefault));
                 OnPropertyChanged(nameof(CanToggleHidden));
                 OnPropertyChanged(nameof(HiddenToolTip));
+                OnPropertyChanged(nameof(RowOpacity));
+                OnPropertyChanged(nameof(HeaderOpacity));
+                OnPropertyChanged(nameof(IsSelectedSurface));
                 break;
             case nameof(AudioDevice.IconOverride):
             case nameof(AudioDevice.FormFactor):
@@ -286,21 +365,19 @@ public sealed partial class DeviceRowViewModel : ObservableObject, INavigableRow
                 break;
             case nameof(AudioDevice.Volume):
             case nameof(AudioDevice.VolumePercent):
-                if (!_isDragging)
-                {
-                    OnPropertyChanged(nameof(Volume));
-                    OnPropertyChanged(nameof(VolumePercent));
-                    OnPropertyChanged(nameof(PercentText));
-                }
+                if (!_isDragging) RaiseVolumeChanged();
                 break;
             case nameof(AudioDevice.IsMuted):
                 OnPropertyChanged(nameof(IsMuted));
+                OnPropertyChanged(nameof(IsSilent));
                 break;
             case nameof(AudioDevice.IsHidden):
                 OnPropertyChanged(nameof(IsHidden));
                 OnPropertyChanged(nameof(HiddenGlyph));
                 OnPropertyChanged(nameof(HiddenToolTip));
+                OnPropertyChanged(nameof(HiddenAutomationName));
                 OnPropertyChanged(nameof(RowOpacity));
+                OnPropertyChanged(nameof(HeaderOpacity));
                 break;
             case nameof(AudioDevice.PriorityIndex):
             case nameof(AudioDevice.PriorityNumber):

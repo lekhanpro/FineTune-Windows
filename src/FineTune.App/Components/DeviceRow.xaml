@@ -2,11 +2,14 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
 <!--
-  Device row (spec §6 Devices Section).
-  Normal Mode: DeviceBadge | name + AutoEQ subtitle | AutoEQ wand (popover with AutoEQSearchPanel) | MuteButton |
-               hover-thumb LiquidGlassSlider (wheel stepping) | click-to-type EditablePercentage. Click = set default.
-  Edit Mode:   drag handle | EditablePriority | DeviceIconPicker | name + DEFAULT capsule | eye hide toggle |
-               info.circle <-> xmark inspector toggle, inline DeviceDetailPanel below.
+  Device row (spec §6 Devices Section, Material 3 Expressive). One 20 dp card (RowSurface) holds the header and the
+  inline Device Inspector. Surfaces: default device = secondaryContainer, hover / keyboard focus / inspector open =
+  surfaceContainerHigh (tonal, no acrylic).
+  Normal Mode: DeviceBadge | name + AutoEQ subtitle | AutoEQ icon button (popover with AutoEQSearchPanel) |
+               MuteButton (error colour while silent) | M3 slider (wheel stepping) | click-to-type EditablePercentage.
+               Click on the row = set default.
+  Edit Mode:   drag handle | EditablePriority | DeviceIconPicker | name (tooltip = UID, tap = inspector) + DEFAULT
+               chip | hide toggle | inspector toggle; the header (not the inspector) dims to 0.5 for hidden devices.
 -->
 <UserControl
     x:Class="FineTune.Components.DeviceRow"
@@ -14,70 +17,79 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:c="using:FineTune.Components"
     xmlns:ds="using:FineTune.DesignSystem"
+    xmlns:m3="using:FineTune.Material"
     IsTabStop="False"
     HorizontalAlignment="Stretch"
     HorizontalContentAlignment="Stretch">
 
-    <StackPanel Spacing="4" Opacity="{x:Bind ViewModel.RowOpacity, Mode=OneWay, FallbackValue=1}">
-        <Border
-            x:Name="RowSurface"
-            Style="{StaticResource FineTuneRowBorderStyle}"
-            ds:RowHover.IsEnabled="True"
-            ds:RowHover.ShowPressed="{x:Bind ViewModel.IsNormalMode, Mode=OneWay, FallbackValue=False}"
-            ds:RowHover.IsHighlighted="{x:Bind ViewModel.IsKeyboardFocused, Mode=OneWay, FallbackValue=False}"
-            Tapped="OnRowTapped">
+    <Border
+        x:Name="RowSurface"
+        Padding="8,4,8,4"
+        BorderThickness="2"
+        CornerRadius="{StaticResource M3ShapeRow}"
+        Tapped="OnRowTapped">
+        <StackPanel Spacing="8">
             <Grid>
                 <!-- ============================================================ Normal Mode -->
                 <Grid
                     x:Name="NormalLayout"
                     ColumnSpacing="8"
+                    MinHeight="40"
                     Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.IsNormalMode), Mode=OneWay, FallbackValue=Visible}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" MinWidth="48" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" MinWidth="80" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <c:DeviceBadge
                         Grid.Column="0"
                         VerticalAlignment="Center"
-                        BadgeSize="{StaticResource FineTuneDeviceBadgeSize}"
                         Glyph="{x:Bind ViewModel.Glyph, Mode=OneWay}"
                         IsDefault="{x:Bind ViewModel.IsDefault, Mode=OneWay, FallbackValue=False}" />
 
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="0">
                         <TextBlock
                             x:Name="NameText"
-                            Style="{StaticResource FineTuneRowTitleTextStyle}"
-                            Text="{x:Bind ViewModel.Name, Mode=OneWay}"
-                            ToolTipService.ToolTip="{x:Bind ViewModel.Name, Mode=OneWay}" />
+                            Style="{StaticResource M3BodyMedium}"
+                            TextWrapping="NoWrap"
+                            MaxLines="1"
+                            Text="{x:Bind ViewModel.Name, Mode=OneWay}" />
                         <TextBlock
-                            Style="{StaticResource FineTuneRowSubtitleTextStyle}"
+                            x:Name="SubtitleText"
+                            Style="{StaticResource M3LabelSmall}"
+                            TextWrapping="NoWrap"
+                            MaxLines="1"
                             Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}"
                             Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.HasSubtitle), Mode=OneWay, FallbackValue=Collapsed}" />
                     </StackPanel>
 
-                    <Button
+                    <m3:M3IconButton
                         x:Name="AutoEQButton"
                         Grid.Column="2"
                         VerticalAlignment="Center"
-                        Style="{StaticResource FineTuneIconButtonStyle}"
-                        ToolTipService.ToolTip="AutoEQ headphone correction"
-                        AutomationProperties.Name="AutoEQ headphone correction"
+                        ButtonSize="32"
+                        IconSize="20"
+                        Click="OnAutoEQButtonClick"
                         Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.ShowAutoEQButton), Mode=OneWay, FallbackValue=Collapsed}">
-                        <Button.Flyout>
+                        <FlyoutBase.AttachedFlyout>
                             <Flyout
                                 x:Name="AutoEQFlyout"
                                 Placement="BottomEdgeAlignedRight"
                                 ShouldConstrainToRootBounds="False"
-                                Opening="OnAutoEQFlyoutOpening">
+                                Opening="OnAutoEQFlyoutOpening"
+                                Opened="OnAutoEQFlyoutOpened"
+                                Closed="OnAutoEQFlyoutClosed">
                                 <Flyout.FlyoutPresenterStyle>
                                     <Style TargetType="FlyoutPresenter">
                                         <Setter Property="Padding" Value="0" />
-                                        <Setter Property="CornerRadius" Value="{StaticResource FineTuneRowCornerRadius}" />
+                                        <Setter Property="CornerRadius" Value="{StaticResource M3ShapeLarge}" />
+                                        <Setter Property="Background" Value="{ThemeResource M3SurfaceContainerHigh}" />
+                                        <Setter Property="BorderBrush" Value="{ThemeResource M3OutlineVariant}" />
+                                        <Setter Property="BorderThickness" Value="0" />
                                         <Setter Property="MaxWidth" Value="400" />
                                         <Setter Property="MaxHeight" Value="560" />
                                         <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
@@ -85,13 +97,13 @@
                                     </Style>
                                 </Flyout.FlyoutPresenterStyle>
                             </Flyout>
-                        </Button.Flyout>
-                    </Button>
+                        </FlyoutBase.AttachedFlyout>
+                    </m3:M3IconButton>
 
                     <c:MuteButton
                         Grid.Column="3"
                         VerticalAlignment="Center"
-                        IsMuted="{x:Bind ViewModel.IsMuted, Mode=OneWay, FallbackValue=False}"
+                        IsMuted="{x:Bind ViewModel.IsSilent, Mode=OneWay, FallbackValue=False}"
                         Volume="{x:Bind ViewModel.Volume, Mode=OneWay, FallbackValue=1}"
                         IsInput="{x:Bind ViewModel.IsInput, Mode=OneWay, FallbackValue=False}"
                         Command="{x:Bind ViewModel.ToggleMuteCommand, Mode=OneWay}" />
@@ -100,11 +112,10 @@
                         x:Name="VolumeSlider"
                         Grid.Column="4"
                         VerticalAlignment="Center"
-                        Width="{StaticResource FineTuneRowSliderWidth}"
                         Minimum="0"
                         Maximum="1"
                         Value="{x:Bind ViewModel.Volume, Mode=TwoWay}"
-                        IsMuted="{x:Bind ViewModel.IsMuted, Mode=OneWay, FallbackValue=False}"
+                        IsMuted="{x:Bind ViewModel.IsSilent, Mode=OneWay, FallbackValue=False}"
                         AutomationProperties.Name="{x:Bind ViewModel.Name, Mode=OneWay}"
                         DragStarted="OnVolumeDragStarted"
                         DragCompleted="OnVolumeDragCompleted" />
@@ -116,7 +127,8 @@
                         Maximum="100"
                         Percent="{x:Bind ViewModel.VolumePercent, Mode=OneWay, FallbackValue=0}"
                         DisplayText="{x:Bind ViewModel.PercentText, Mode=OneWay}"
-                        IsMuted="{x:Bind ViewModel.IsMuted, Mode=OneWay, FallbackValue=False}"
+                        IsMuted="{x:Bind ViewModel.IsSilent, Mode=OneWay, FallbackValue=False}"
+                        IsKeyboardEntry="{x:Bind ViewModel.HasDigitBuffer, Mode=OneWay, FallbackValue=False}"
                         PercentCommitted="OnPercentCommitted" />
                 </Grid>
 
@@ -124,7 +136,12 @@
                 <Grid
                     x:Name="EditLayout"
                     ColumnSpacing="8"
+                    MinHeight="40"
+                    Opacity="{x:Bind ViewModel.HeaderOpacity, Mode=OneWay, FallbackValue=1}"
                     Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.IsEditMode), Mode=OneWay, FallbackValue=Collapsed}">
+                    <Grid.OpacityTransition>
+                        <ScalarTransition Duration="0:0:0.2" />
+                    </Grid.OpacityTransition>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
@@ -137,19 +154,22 @@
                     <Border
                         x:Name="DragHandle"
                         Grid.Column="0"
-                        Width="18"
-                        Height="28"
+                        Width="24"
+                        Height="32"
                         VerticalAlignment="Center"
                         Background="Transparent"
-                        CornerRadius="{StaticResource FineTuneButtonCornerRadius}"
-                        ToolTipService.ToolTip="Drag to reorder"
+                        CornerRadius="{StaticResource M3ShapeSmall}"
                         AutomationProperties.Name="Drag to reorder"
                         PointerPressed="OnDragHandlePointerPressed"
                         PointerMoved="OnDragHandlePointerMoved"
                         PointerReleased="OnDragHandlePointerReleased"
                         PointerCanceled="OnDragHandlePointerCanceled"
                         PointerCaptureLost="OnDragHandlePointerCaptureLost">
-                        <TextBlock x:Name="DragHandleGlyph" Style="{StaticResource FineTuneGlyphTextStyle}" />
+                        <m3:MaterialIcon
+                            x:Name="DragHandleIcon"
+                            Size="20"
+                            IsHitTestVisible="False"
+                            Foreground="{ThemeResource M3OnSurfaceVariant}" />
                     </Border>
 
                     <c:EditablePriority
@@ -165,50 +185,67 @@
                         ViewModel="{x:Bind ViewModel, Mode=OneWay}" />
 
                     <StackPanel
+                        x:Name="EditNameArea"
                         Grid.Column="3"
                         VerticalAlignment="Center"
                         Orientation="Horizontal"
-                        Spacing="6">
+                        Spacing="8"
+                        Background="Transparent"
+                        Tapped="OnEditNameTapped">
                         <TextBlock
-                            Style="{StaticResource FineTuneRowTitleTextStyle}"
+                            x:Name="EditNameText"
+                            Style="{StaticResource M3BodyMedium}"
+                            Foreground="{ThemeResource M3OnSurface}"
                             VerticalAlignment="Center"
-                            Text="{x:Bind ViewModel.Name, Mode=OneWay}"
-                            ToolTipService.ToolTip="{x:Bind ViewModel.Name, Mode=OneWay}" />
+                            TextWrapping="NoWrap"
+                            MaxLines="1"
+                            Text="{x:Bind ViewModel.Name, Mode=OneWay}" />
                         <Border
-                            Style="{StaticResource FineTuneCapsuleBorderStyle}"
+                            Padding="8,2,8,2"
+                            VerticalAlignment="Center"
+                            CornerRadius="{StaticResource M3ShapeSmall}"
+                            Background="{ThemeResource M3SecondaryContainer}"
                             Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.IsDefault), Mode=OneWay, FallbackValue=Collapsed}">
-                            <TextBlock Style="{StaticResource FineTuneCapsuleTextStyle}" Text="DEFAULT" />
+                            <TextBlock
+                                Style="{StaticResource M3LabelSmallEmphasized}"
+                                Foreground="{ThemeResource M3OnSecondaryContainer}"
+                                Text="DEFAULT" />
                         </Border>
                     </StackPanel>
 
-                    <Button
+                    <m3:M3IconButton
+                        x:Name="HideButton"
                         Grid.Column="4"
                         VerticalAlignment="Center"
-                        Style="{StaticResource FineTuneIconButtonStyle}"
-                        Content="{x:Bind ViewModel.HiddenGlyph, Mode=OneWay}"
-                        Command="{x:Bind ViewModel.ToggleHiddenCommand, Mode=OneWay}"
+                        ButtonSize="32"
+                        IconSize="20"
+                        Glyph="{x:Bind ViewModel.HiddenGlyph, Mode=OneWay}"
+                        Label="{x:Bind ViewModel.HiddenToolTip, Mode=OneWay}"
+                        IsDestructive="{x:Bind ViewModel.IsHidden, Mode=OneWay, FallbackValue=False}"
                         IsEnabled="{x:Bind ViewModel.CanToggleHidden, Mode=OneWay, FallbackValue=False}"
-                        ToolTipService.ToolTip="{x:Bind ViewModel.HiddenToolTip, Mode=OneWay}"
-                        AutomationProperties.Name="{x:Bind ViewModel.HiddenToolTip, Mode=OneWay}" />
+                        Command="{x:Bind ViewModel.ToggleHiddenCommand, Mode=OneWay}"
+                        AutomationProperties.Name="{x:Bind ViewModel.HiddenAutomationName, Mode=OneWay}" />
 
-                    <Button
+                    <m3:M3IconButton
                         x:Name="InspectorButton"
                         Grid.Column="5"
                         VerticalAlignment="Center"
-                        Style="{StaticResource FineTuneIconButtonStyle}"
-                        Content="{x:Bind ViewModel.InspectorToggleGlyph, Mode=OneWay}"
+                        ButtonSize="32"
+                        IconSize="20"
+                        Glyph="{x:Bind ViewModel.InspectorToggleGlyph, Mode=OneWay}"
+                        Label="{x:Bind ViewModel.InspectorToolTip, Mode=OneWay}"
                         Command="{x:Bind ViewModel.ToggleInspectorCommand, Mode=OneWay}"
-                        ToolTipService.ToolTip="Device details"
-                        AutomationProperties.Name="Device details" />
+                        AutomationProperties.Name="{x:Bind ViewModel.InspectorAutomationName, Mode=OneWay}" />
                 </Grid>
             </Grid>
-        </Border>
 
-        <!-- Inline Device Inspector (Edit Mode). Loaded only while expanded. -->
-        <c:DeviceDetailPanel
-            x:Name="InspectorPanel"
-            x:Load="{x:Bind ViewModel.IsInspectorExpanded, Mode=OneWay}"
-            Margin="8,0,8,4"
-            ViewModel="{x:Bind ViewModel.Inspector, Mode=OneWay}" />
-    </StackPanel>
+            <!-- Inline Device Inspector (Edit Mode), inside the row card. Loaded only while expanded. -->
+            <c:DeviceDetailPanel
+                x:Name="InspectorPanel"
+                x:Load="{x:Bind ViewModel.IsInspectorExpanded, Mode=OneWay}"
+                Margin="0,0,0,4"
+                Loaded="OnExpandedContentLoaded"
+                ViewModel="{x:Bind ViewModel.Inspector, Mode=OneWay}" />
+        </StackPanel>
+    </Border>
 </UserControl>

@@ -3,8 +3,10 @@
 #include "TapManager.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "../dsp/VolumeMapping.h"
+#include "../jam/GainLinks.h"
 #include "../src/Log.h"
 #include "../wasapi/AudioPolicyConfig.h"
 #include "../wasapi/AudioSessionMonitor.h"
@@ -277,6 +279,7 @@ void TapManager::reconcileTierA(AppEntry& app) {
             continue;
         }
         retryAfter_.erase(pid);
+        tapPtr->setBackingLinked(!backingAppId_.empty() && equalsNoCase(app.state.appId, backingAppId_));
         app.taps[pid] = tapPtr;
         sessions_.forceUnityOnSink(pid);
         sessions_.requestRescan();
@@ -285,10 +288,68 @@ void TapManager::reconcileTierA(AppEntry& app) {
     // Processes we could not tap keep working through their own session.
     bool anyUntapped = false;
     for (DWORD pid : roots) anyUntapped = anyUntapped || app.taps.count(pid) == 0;
-    if (anyUntapped) {
-        const float scalar = app.state.muted ? 0.0f : static_cast<float>(dsp::VolumeMapping::sliderToGain(app.state.sliderVolume));
-        sessions_.setAppVolume(app.state.appId, scalar, app.state.muted);
-        app.tierBVolumeTouched = true;
+    if (anyUntapped) pushSessionVolume(app, true);
+}
+
+// ---------------------------------------------------------------- ABI 2: multipliers / spectrum
+
+float TapManager::multiplierFor(const AppEntry& app) const {
+    float m = jam::GainLinks::sleepFade().load(std::memory_order_relaxed);
+    if (!backingAppId_.empty() && equalsNoCase(app.state.appId, backingAppId_)) {
+        m *= jam::GainLinks::jamBackingGain().load(std::memory_order_relaxed);
+    }
+    return std::min(1.0f, std::max(0.0f, m));
+}
+
+void TapManager::pushSessionVolume(AppEntry& app, bool zeroWhenMuted) {
+    const float m = multiplierFor(app);
+    const float scalar =
+        (zeroWhenMuted && app.state.muted) ? 0.0f : static_cast<float>(dsp::VolumeMapping::sliderToGain(app.state.sliderVolume)) * m;
+    sessions_.setAppVolume(app.state.appId, scalar, app.state.muted);
+    app.tierBVolumeTouched = true;
+    app.appliedMultiplier = m;
+}
+
+void TapManager::applyGainMultipliers() {
+    for (auto& kv : apps_) {
+        AppEntry& app = kv.second;
+        if (!app.hasState || app.ignored) continue;
+        if (std::fabs(multiplierFor(app) - app.appliedMultiplier) < 0.002f) continue;
+        bool sessionControlled = tier_ != FT_TIER_FULL_DSP;
+        if (!sessionControlled) {
+            // Tier A: only processes the tap could not take over use their session volume.
+            for (DWORD pid : sessions_.rootPids(app.state.appId)) sessionControlled = sessionControlled || app.taps.count(pid) == 0;
+        }
+        if (sessionControlled && !sessions_.rootPids(app.state.appId).empty()) {
+            pushSessionVolume(app, tier_ == FT_TIER_FULL_DSP);
+        } else {
+            app.appliedMultiplier = multiplierFor(app);
+        }
+    }
+}
+
+void TapManager::setBackingApp(const std::wstring& appId) {
+    if (equalsNoCase(appId, backingAppId_) && appId.size() == backingAppId_.size()) return;
+    backingAppId_ = appId;
+    for (auto& kv : apps_) {
+        const bool linked = !backingAppId_.empty() && equalsNoCase(kv.second.state.appId, backingAppId_);
+        for (auto& t : kv.second.taps) t.second->setBackingLinked(linked);
+    }
+    applyGainMultipliers();
+}
+
+bool TapManager::appSpectrum(const std::wstring& appId, float* bins, int count) {
+    if (tier_ != FT_TIER_FULL_DSP) return false;
+    auto it = apps_.find(keyOf(appId));
+    if (it == apps_.end() || it->second.taps.empty()) return false;
+    it->second.taps.begin()->second->computeSpectrum(bins, count);
+    return true;
+}
+
+void TapManager::sweepSpectrum(uint64_t idleMs) {
+    const uint64_t now = steadyMs();
+    for (auto& kv : apps_) {
+        for (auto& t : kv.second.taps) t.second->spectrumIdleCheck(now, idleMs);
     }
 }
 
@@ -296,10 +357,9 @@ void TapManager::reconcileTierB(AppEntry& app) {
     const std::vector<DWORD> roots = sessions_.rootPids(app.state.appId);
     if (roots.empty()) return;
 
-    // Volume: ISimpleAudioVolume = slider^2 (boost needs the DSP engine).
-    const float scalar = static_cast<float>(dsp::VolumeMapping::sliderToGain(app.state.sliderVolume));
-    sessions_.setAppVolume(app.state.appId, scalar, app.state.muted);
-    app.tierBVolumeTouched = true;
+    // Volume: ISimpleAudioVolume = slider^2 (boost needs the DSP engine) x sleep fade x
+    // Jam Room backing gain.
+    pushSessionVolume(app, false);
 
     if (!policy_.available()) return;
     // Routing: single mode with an explicit, present device -> per-app default endpoint.

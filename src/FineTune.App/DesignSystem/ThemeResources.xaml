@@ -2,9 +2,16 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
 <!--
-  FineTune design system (spec §6). Merge after XamlControlsResources in App.xaml:
-    <ResourceDictionary Source="ms-appx:///DesignSystem/ThemeResources.xaml" />
-  Colours mirror FineTune.DesignSystem.DesignTokens. Accent brushes are updated live by AccentColorService.
+  Legacy FineTune* resource keys, kept as thin aliases of the Material 3 Expressive design system
+  (docs/UI_POPUP_API.md §8, docs/MATERIAL_API.md). The Fluent / acrylic tokens are retired:
+  * Brushes: the values below are the M3 baseline scheme (seed #6750A4) so the keys resolve before the theme service
+    starts; AccentColorService then re-binds every Light / Dark key to the SAME live M3 brush instance
+    (ThemeBrushes.LegacyAliases), which ThemeService recolours in place for the user's seed / Windows accent.
+    HighContrast keeps the Windows contrast-theme colours.
+  * Styles: Roboto Flex type, M3 shape scale (rows 20, inner cards 16, buttons full), tonal state layers.
+  * FineTuneIconFontFamily / FineTuneGlyphTextStyle stay on Segoe Fluent Icons: legacy glyph strings are Segoe code
+    points. New code uses MaterialIcon / M3SymbolsFontFamily with M3Glyphs / MaterialSymbols.
+  New code should reference the M3* keys from Material/MaterialResources.xaml directly.
 -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -13,69 +20,87 @@
 
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
-            <SolidColorBrush x:Key="FineTunePopupOverlayBrush" Color="#80FFFFFF" />
-            <SolidColorBrush x:Key="FineTunePopupFallbackBrush" Color="#FFF3F3F3" />
-            <SolidColorBrush x:Key="FineTuneHoverSurfaceBrush" Color="#1D000000" />
-            <SolidColorBrush x:Key="FineTunePressedSurfaceBrush" Color="#29000000" />
-            <SolidColorBrush x:Key="FineTuneHairlineBrush" Color="#14000000" />
-            <SolidColorBrush x:Key="FineTuneRecessedBrush" Color="#0D000000" />
-            <SolidColorBrush x:Key="FineTuneSeparatorBrush" Color="#14000000" />
-            <SolidColorBrush x:Key="FineTuneMuteRedBrush" Color="#D9FF3B30" />
-            <SolidColorBrush x:Key="FineTuneTextPrimaryBrush" Color="#E4000000" />
-            <SolidColorBrush x:Key="FineTuneTextSecondaryBrush" Color="#9E000000" />
-            <SolidColorBrush x:Key="FineTuneTextTertiaryBrush" Color="#72000000" />
-            <SolidColorBrush x:Key="FineTuneVUGreenBrush" Color="#FF34C759" />
-            <SolidColorBrush x:Key="FineTuneVUYellowBrush" Color="#FFFFCC00" />
-            <SolidColorBrush x:Key="FineTuneVUOrangeBrush" Color="#FFFF9500" />
-            <SolidColorBrush x:Key="FineTuneVURedBrush" Color="#FFFF3B30" />
-            <SolidColorBrush x:Key="FineTuneVUMutedBrush" Color="#FF8E8E93" />
-            <SolidColorBrush x:Key="FineTuneVUUnlitBrush" Color="#1F000000" />
-            <SolidColorBrush x:Key="FineTuneSliderTrackBrush" Color="#1F000000" />
-            <SolidColorBrush x:Key="FineTuneSliderThumbBrush" Color="#FFFFFFFF" />
-            <SolidColorBrush x:Key="FineTuneSliderThumbBorderBrush" Color="#26000000" />
-            <SolidColorBrush x:Key="FineTuneSliderMutedFillBrush" Color="#FF8E8E93" />
-            <SolidColorBrush x:Key="FineTuneSliderTickBrush" Color="#40000000" />
-            <SolidColorBrush x:Key="FineTunePillBackgroundBrush" Color="#0F000000" />
-            <SolidColorBrush x:Key="FineTunePillIndicatorBrush" Color="#FFFFFFFF" />
-            <SolidColorBrush x:Key="FineTunePillIndicatorBorderBrush" Color="#14000000" />
-            <SolidColorBrush x:Key="FineTuneBadgeBrush" Color="#0F000000" />
-            <SolidColorBrush x:Key="FineTuneEditorBackgroundBrush" Color="#B3FFFFFF" />
-            <SolidColorBrush x:Key="FineTuneCalloutBackgroundBrush" Color="#1AFF9500" />
-            <SolidColorBrush x:Key="FineTuneCalloutBorderBrush" Color="#66FF9500" />
-            <SolidColorBrush x:Key="FineTuneWarningBrush" Color="#FFC25E00" />
+            <SolidColorBrush x:Key="FineTunePopupOverlayBrush" Color="#F2ECF4" />
+            <SolidColorBrush x:Key="FineTunePopupFallbackBrush" Color="#F2ECF4" />
+            <SolidColorBrush x:Key="FineTuneHoverSurfaceBrush" Color="#ECE6EE" />
+            <SolidColorBrush x:Key="FineTunePressedSurfaceBrush" Color="#E6E0E9" />
+            <SolidColorBrush x:Key="FineTuneHairlineBrush" Color="#CAC4CF" />
+            <SolidColorBrush x:Key="FineTuneRecessedBrush" Color="#E6E0E9" />
+            <SolidColorBrush x:Key="FineTuneSeparatorBrush" Color="#CAC4CF" />
+            <SolidColorBrush x:Key="FineTuneMuteRedBrush" Color="#BA1A1A" />
+            <SolidColorBrush x:Key="FineTuneTextPrimaryBrush" Color="#1D1B20" />
+            <SolidColorBrush x:Key="FineTuneTextSecondaryBrush" Color="#49454E" />
+            <SolidColorBrush x:Key="FineTuneTextTertiaryBrush" Color="#49454E" />
+            <SolidColorBrush x:Key="FineTuneVUGreenBrush" Color="#00834D" />
+            <SolidColorBrush x:Key="FineTuneVUYellowBrush" Color="#E5BC43" />
+            <SolidColorBrush x:Key="FineTuneVUOrangeBrush" Color="#DC5C1A" />
+            <SolidColorBrush x:Key="FineTuneVURedBrush" Color="#CC273B" />
+            <SolidColorBrush x:Key="FineTuneVUMutedBrush" Color="#7A757F" />
+            <SolidColorBrush x:Key="FineTuneVUUnlitBrush" Color="#E6E0E9" />
+            <SolidColorBrush x:Key="FineTuneSliderTrackBrush" Color="#E8DEF8" />
+            <SolidColorBrush x:Key="FineTuneSliderThumbBrush" Color="#65558F" />
+            <SolidColorBrush x:Key="FineTuneSliderThumbBorderBrush" Color="#65558F" />
+            <SolidColorBrush x:Key="FineTuneSliderMutedFillBrush" Color="#7A757F" />
+            <SolidColorBrush x:Key="FineTuneSliderTickBrush" Color="#49454E" />
+            <SolidColorBrush x:Key="FineTunePillBackgroundBrush" Color="#E6E0E9" />
+            <SolidColorBrush x:Key="FineTunePillIndicatorBrush" Color="#65558F" />
+            <SolidColorBrush x:Key="FineTunePillIndicatorBorderBrush" Color="#65558F" />
+            <SolidColorBrush x:Key="FineTuneBadgeBrush" Color="#E6E0E9" />
+            <SolidColorBrush x:Key="FineTuneEditorBackgroundBrush" Color="#E6E0E9" />
+            <SolidColorBrush x:Key="FineTuneCalloutBackgroundBrush" Color="#FFD9E3" />
+            <SolidColorBrush x:Key="FineTuneCalloutBorderBrush" Color="#7E5260" />
+            <SolidColorBrush x:Key="FineTuneWarningBrush" Color="#A43D00" />
+            <Color x:Key="FineTuneAccentColor">#65558F</Color>
+            <SolidColorBrush x:Key="FineTuneAccentBrush" Color="#65558F" />
+            <SolidColorBrush x:Key="FineTuneAccentLight1Brush" Color="#65558F" />
+            <SolidColorBrush x:Key="FineTuneAccentDark1Brush" Color="#65558F" />
+            <LinearGradientBrush x:Key="FineTuneAccentGradientBrush" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Offset="0" Color="#FF65558F" />
+                <GradientStop Offset="1" Color="#C765558F" />
+            </LinearGradientBrush>
+            <SolidColorBrush x:Key="FineTuneOnAccentBrush" Color="#FFFFFF" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Dark">
-            <SolidColorBrush x:Key="FineTunePopupOverlayBrush" Color="#66000000" />
-            <SolidColorBrush x:Key="FineTunePopupFallbackBrush" Color="#FF202020" />
-            <SolidColorBrush x:Key="FineTuneHoverSurfaceBrush" Color="#12FFFFFF" />
-            <SolidColorBrush x:Key="FineTunePressedSurfaceBrush" Color="#1AFFFFFF" />
-            <SolidColorBrush x:Key="FineTuneHairlineBrush" Color="#1AFFFFFF" />
-            <SolidColorBrush x:Key="FineTuneRecessedBrush" Color="#2E000000" />
-            <SolidColorBrush x:Key="FineTuneSeparatorBrush" Color="#14FFFFFF" />
-            <SolidColorBrush x:Key="FineTuneMuteRedBrush" Color="#D9FF453A" />
-            <SolidColorBrush x:Key="FineTuneTextPrimaryBrush" Color="#FFFFFFFF" />
-            <SolidColorBrush x:Key="FineTuneTextSecondaryBrush" Color="#C5FFFFFF" />
-            <SolidColorBrush x:Key="FineTuneTextTertiaryBrush" Color="#87FFFFFF" />
-            <SolidColorBrush x:Key="FineTuneVUGreenBrush" Color="#FF30D158" />
-            <SolidColorBrush x:Key="FineTuneVUYellowBrush" Color="#FFFFD60A" />
-            <SolidColorBrush x:Key="FineTuneVUOrangeBrush" Color="#FFFF9F0A" />
-            <SolidColorBrush x:Key="FineTuneVURedBrush" Color="#FFFF453A" />
-            <SolidColorBrush x:Key="FineTuneVUMutedBrush" Color="#FF8E8E93" />
-            <SolidColorBrush x:Key="FineTuneVUUnlitBrush" Color="#24FFFFFF" />
-            <SolidColorBrush x:Key="FineTuneSliderTrackBrush" Color="#29FFFFFF" />
-            <SolidColorBrush x:Key="FineTuneSliderThumbBrush" Color="#FFFFFFFF" />
-            <SolidColorBrush x:Key="FineTuneSliderThumbBorderBrush" Color="#4D000000" />
-            <SolidColorBrush x:Key="FineTuneSliderMutedFillBrush" Color="#FF8E8E93" />
-            <SolidColorBrush x:Key="FineTuneSliderTickBrush" Color="#4DFFFFFF" />
-            <SolidColorBrush x:Key="FineTunePillBackgroundBrush" Color="#0FFFFFFF" />
-            <SolidColorBrush x:Key="FineTunePillIndicatorBrush" Color="#24FFFFFF" />
-            <SolidColorBrush x:Key="FineTunePillIndicatorBorderBrush" Color="#1AFFFFFF" />
-            <SolidColorBrush x:Key="FineTuneBadgeBrush" Color="#1AFFFFFF" />
-            <SolidColorBrush x:Key="FineTuneEditorBackgroundBrush" Color="#4D000000" />
-            <SolidColorBrush x:Key="FineTuneCalloutBackgroundBrush" Color="#26FF9F0A" />
-            <SolidColorBrush x:Key="FineTuneCalloutBorderBrush" Color="#66FF9F0A" />
-            <SolidColorBrush x:Key="FineTuneWarningBrush" Color="#FFFF9F0A" />
+            <SolidColorBrush x:Key="FineTunePopupOverlayBrush" Color="#211F24" />
+            <SolidColorBrush x:Key="FineTunePopupFallbackBrush" Color="#211F24" />
+            <SolidColorBrush x:Key="FineTuneHoverSurfaceBrush" Color="#2B292F" />
+            <SolidColorBrush x:Key="FineTunePressedSurfaceBrush" Color="#36343A" />
+            <SolidColorBrush x:Key="FineTuneHairlineBrush" Color="#49454E" />
+            <SolidColorBrush x:Key="FineTuneRecessedBrush" Color="#36343A" />
+            <SolidColorBrush x:Key="FineTuneSeparatorBrush" Color="#49454E" />
+            <SolidColorBrush x:Key="FineTuneMuteRedBrush" Color="#FFB4AB" />
+            <SolidColorBrush x:Key="FineTuneTextPrimaryBrush" Color="#E6E0E9" />
+            <SolidColorBrush x:Key="FineTuneTextSecondaryBrush" Color="#CAC4CF" />
+            <SolidColorBrush x:Key="FineTuneTextTertiaryBrush" Color="#CAC4CF" />
+            <SolidColorBrush x:Key="FineTuneVUGreenBrush" Color="#48D088" />
+            <SolidColorBrush x:Key="FineTuneVUYellowBrush" Color="#FDD257" />
+            <SolidColorBrush x:Key="FineTuneVUOrangeBrush" Color="#FFA179" />
+            <SolidColorBrush x:Key="FineTuneVURedBrush" Color="#FF888A" />
+            <SolidColorBrush x:Key="FineTuneVUMutedBrush" Color="#948F99" />
+            <SolidColorBrush x:Key="FineTuneVUUnlitBrush" Color="#36343A" />
+            <SolidColorBrush x:Key="FineTuneSliderTrackBrush" Color="#4A4458" />
+            <SolidColorBrush x:Key="FineTuneSliderThumbBrush" Color="#CFBDFE" />
+            <SolidColorBrush x:Key="FineTuneSliderThumbBorderBrush" Color="#CFBDFE" />
+            <SolidColorBrush x:Key="FineTuneSliderMutedFillBrush" Color="#948F99" />
+            <SolidColorBrush x:Key="FineTuneSliderTickBrush" Color="#CAC4CF" />
+            <SolidColorBrush x:Key="FineTunePillBackgroundBrush" Color="#36343A" />
+            <SolidColorBrush x:Key="FineTunePillIndicatorBrush" Color="#CFBDFE" />
+            <SolidColorBrush x:Key="FineTunePillIndicatorBorderBrush" Color="#CFBDFE" />
+            <SolidColorBrush x:Key="FineTuneBadgeBrush" Color="#36343A" />
+            <SolidColorBrush x:Key="FineTuneEditorBackgroundBrush" Color="#36343A" />
+            <SolidColorBrush x:Key="FineTuneCalloutBackgroundBrush" Color="#633B48" />
+            <SolidColorBrush x:Key="FineTuneCalloutBorderBrush" Color="#EFB8C8" />
+            <SolidColorBrush x:Key="FineTuneWarningBrush" Color="#FFB597" />
+            <Color x:Key="FineTuneAccentColor">#CFBDFE</Color>
+            <SolidColorBrush x:Key="FineTuneAccentBrush" Color="#CFBDFE" />
+            <SolidColorBrush x:Key="FineTuneAccentLight1Brush" Color="#CFBDFE" />
+            <SolidColorBrush x:Key="FineTuneAccentDark1Brush" Color="#CFBDFE" />
+            <LinearGradientBrush x:Key="FineTuneAccentGradientBrush" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Offset="0" Color="#FFCFBDFE" />
+                <GradientStop Offset="1" Color="#C7CFBDFE" />
+            </LinearGradientBrush>
+            <SolidColorBrush x:Key="FineTuneOnAccentBrush" Color="#36275D" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="HighContrast">
@@ -89,7 +114,7 @@
             <SolidColorBrush x:Key="FineTuneMuteRedBrush" Color="{ThemeResource SystemColorHotlightColor}" />
             <SolidColorBrush x:Key="FineTuneTextPrimaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="FineTuneTextSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-            <SolidColorBrush x:Key="FineTuneTextTertiaryBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <SolidColorBrush x:Key="FineTuneTextTertiaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="FineTuneVUGreenBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="FineTuneVUYellowBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="FineTuneVUOrangeBrush" Color="{ThemeResource SystemColorHotlightColor}" />
@@ -109,19 +134,15 @@
             <SolidColorBrush x:Key="FineTuneCalloutBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="FineTuneCalloutBorderBrush" Color="{ThemeResource SystemColorHotlightColor}" />
             <SolidColorBrush x:Key="FineTuneWarningBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <Color x:Key="FineTuneAccentColor">#FF00FFFF</Color>
+            <SolidColorBrush x:Key="FineTuneAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="FineTuneAccentLight1Brush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="FineTuneAccentDark1Brush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="FineTuneAccentGradientBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="FineTuneOnAccentBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
-    <!-- ===================================================== accent (AccentColorService mutates these) -->
-    <Color x:Key="FineTuneAccentColor">#FF0078D4</Color>
-    <SolidColorBrush x:Key="FineTuneAccentBrush" Color="#FF0078D4" />
-    <SolidColorBrush x:Key="FineTuneAccentLight1Brush" Color="#FF2E8EDC" />
-    <SolidColorBrush x:Key="FineTuneAccentDark1Brush" Color="#FF0063AE" />
-    <LinearGradientBrush x:Key="FineTuneAccentGradientBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Offset="0" Color="#FF2E8EDC" />
-        <GradientStop Offset="1" Color="#FF0063AE" />
-    </LinearGradientBrush>
-    <SolidColorBrush x:Key="FineTuneOnAccentBrush" Color="#FFFFFFFF" />
     <SolidColorBrush x:Key="FineTuneClearBrush" Color="#00000000" />
 
     <!-- ===================================================== converters -->
@@ -130,66 +151,82 @@
     <ds:NullToVisibilityConverter x:Key="FineTuneNullToVisibility" />
     <ds:BoolNegationConverter x:Key="FineTuneBoolNegation" />
 
-    <!-- ===================================================== metrics (DesignTokens) -->
-    <CornerRadius x:Key="FineTunePopupCornerRadius">12</CornerRadius>
-    <CornerRadius x:Key="FineTuneRowCornerRadius">10</CornerRadius>
-    <CornerRadius x:Key="FineTuneButtonCornerRadius">6</CornerRadius>
-    <CornerRadius x:Key="FineTunePillCornerRadius">13</CornerRadius>
+    <!-- ===================================================== metrics (DesignTokens, M3 shape scale) -->
+    <CornerRadius x:Key="FineTunePopupCornerRadius">28</CornerRadius>
+    <CornerRadius x:Key="FineTuneRowCornerRadius">20</CornerRadius>
+    <CornerRadius x:Key="FineTuneInnerCardCornerRadius">16</CornerRadius>
+    <CornerRadius x:Key="FineTuneButtonCornerRadius">9999</CornerRadius>
+    <CornerRadius x:Key="FineTunePillCornerRadius">9999</CornerRadius>
     <CornerRadius x:Key="FineTuneCapsuleCornerRadius">8</CornerRadius>
-    <x:Double x:Key="FineTuneRowMinHeight">44</x:Double>
-    <x:Double x:Key="FineTuneRowButtonSize">24</x:Double>
-    <x:Double x:Key="FineTuneRowGlyphSize">13</x:Double>
-    <x:Double x:Key="FineTuneHeaderButtonSize">28</x:Double>
-    <x:Double x:Key="FineTuneSegmentButtonSize">26</x:Double>
-    <x:Double x:Key="FineTuneRowSliderWidth">120</x:Double>
+    <x:Double x:Key="FineTuneRowMinHeight">48</x:Double>
+    <x:Double x:Key="FineTuneRowButtonSize">32</x:Double>
+    <x:Double x:Key="FineTuneRowGlyphSize">16</x:Double>
+    <x:Double x:Key="FineTuneHeaderButtonSize">40</x:Double>
+    <x:Double x:Key="FineTuneSegmentButtonSize">40</x:Double>
+    <x:Double x:Key="FineTuneRowSliderWidth">132</x:Double>
     <x:Double x:Key="FineTunePercentageWidth">40</x:Double>
-    <x:Double x:Key="FineTuneAppIconSize">22</x:Double>
-    <x:Double x:Key="FineTuneDeviceBadgeSize">28</x:Double>
+    <x:Double x:Key="FineTuneAppIconSize">24</x:Double>
+    <x:Double x:Key="FineTuneDeviceBadgeSize">32</x:Double>
     <x:Double x:Key="FineTuneEQSliderHeight">120</x:Double>
-    <x:Double x:Key="FineTuneEQSliderWidth">26</x:Double>
-    <Thickness x:Key="FineTuneRowPadding">8,4,8,4</Thickness>
+    <x:Double x:Key="FineTuneEQSliderWidth">32</x:Double>
+    <Thickness x:Key="FineTuneRowPadding">10,6,10,6</Thickness>
     <FontFamily x:Key="FineTuneIconFontFamily">Segoe Fluent Icons,Segoe MDL2 Assets</FontFamily>
+    <FontFamily x:Key="FineTuneTextFontFamily">ms-appx:///Assets/Fonts/RobotoFlex.ttf#Roboto Flex, Segoe UI Variable Text, Segoe UI</FontFamily>
 
-    <!-- ===================================================== text styles -->
+    <!-- ===================================================== text styles (M3 type scale, Roboto Flex) -->
+    <!-- Title small / medium weight -->
     <Style x:Key="FineTuneRowTitleTextStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="13" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontFamily" Value="{StaticResource FineTuneTextFontFamily}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="LineHeight" Value="20" />
+        <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="Foreground" Value="{ThemeResource FineTuneTextPrimaryBrush}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         <Setter Property="TextWrapping" Value="NoWrap" />
         <Setter Property="MaxLines" Value="1" />
     </Style>
+    <!-- Body small -->
     <Style x:Key="FineTuneRowSubtitleTextStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontFamily" Value="{StaticResource FineTuneTextFontFamily}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="LineHeight" Value="16" />
         <Setter Property="Foreground" Value="{ThemeResource FineTuneTextSecondaryBrush}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         <Setter Property="TextWrapping" Value="NoWrap" />
         <Setter Property="MaxLines" Value="1" />
     </Style>
+    <!-- Label medium, uppercase section headers (letter-spaced, parity SectionHeader) -->
     <Style x:Key="FineTuneSectionHeaderTextStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="11" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="CharacterSpacing" Value="40" />
-        <Setter Property="Foreground" Value="{ThemeResource FineTuneTextTertiaryBrush}" />
-    </Style>
-    <Style x:Key="FineTuneCaptionTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FineTuneTextFontFamily}" />
         <Setter Property="FontSize" Value="12" />
+        <Setter Property="LineHeight" Value="16" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="CharacterSpacing" Value="80" />
+        <Setter Property="Foreground" Value="{ThemeResource FineTuneTextSecondaryBrush}" />
+    </Style>
+    <!-- Body small -->
+    <Style x:Key="FineTuneCaptionTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FineTuneTextFontFamily}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="LineHeight" Value="16" />
         <Setter Property="Foreground" Value="{ThemeResource FineTuneTextSecondaryBrush}" />
         <Setter Property="TextWrapping" Value="WrapWholeWords" />
     </Style>
     <Style x:Key="FineTuneGlyphTextStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource FineTuneIconFontFamily}" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="16" />
         <Setter Property="Foreground" Value="{ThemeResource FineTuneTextSecondaryBrush}" />
         <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="IsTextScaleFactorEnabled" Value="False" />
     </Style>
+    <!-- Label small on primary ("DEFAULT", counts) -->
     <Style x:Key="FineTuneCapsuleTextStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="9" />
-        <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="CharacterSpacing" Value="60" />
-        <Setter Property="Foreground" Value="{StaticResource FineTuneOnAccentBrush}" />
+        <Setter Property="FontFamily" Value="{StaticResource FineTuneTextFontFamily}" />
+        <Setter Property="FontSize" Value="10" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="CharacterSpacing" Value="50" />
+        <Setter Property="Foreground" Value="{ThemeResource FineTuneOnAccentBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
@@ -198,34 +235,32 @@
     <Style x:Key="FineTuneRowBorderStyle" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource FineTuneClearBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource FineTuneClearBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="0" />
         <Setter Property="CornerRadius" Value="{StaticResource FineTuneRowCornerRadius}" />
         <Setter Property="Padding" Value="{StaticResource FineTuneRowPadding}" />
         <Setter Property="MinHeight" Value="{StaticResource FineTuneRowMinHeight}" />
     </Style>
     <Style x:Key="FineTuneRecessedCardStyle" TargetType="Border">
         <Setter Property="Background" Value="{ThemeResource FineTuneRecessedBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource FineTuneHairlineBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="{StaticResource FineTuneRowCornerRadius}" />
-        <Setter Property="Padding" Value="10" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="{StaticResource FineTuneInnerCardCornerRadius}" />
+        <Setter Property="Padding" Value="12" />
     </Style>
     <Style x:Key="FineTuneCalloutBorderStyle" TargetType="Border">
         <Setter Property="Background" Value="{ThemeResource FineTuneCalloutBackgroundBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource FineTuneCalloutBorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="{StaticResource FineTuneRowCornerRadius}" />
-        <Setter Property="Padding" Value="10,8,10,8" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="{StaticResource FineTuneInnerCardCornerRadius}" />
+        <Setter Property="Padding" Value="12,10,12,10" />
     </Style>
     <Style x:Key="FineTuneCapsuleBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource FineTuneAccentBrush}" />
+        <Setter Property="Background" Value="{ThemeResource FineTuneAccentBrush}" />
         <Setter Property="CornerRadius" Value="{StaticResource FineTuneCapsuleCornerRadius}" />
         <Setter Property="Padding" Value="6,1,6,1" />
         <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="MinHeight" Value="14" />
+        <Setter Property="MinHeight" Value="16" />
     </Style>
 
-    <!-- ===================================================== buttons -->
+    <!-- ===================================================== buttons (M3 standard icon / text buttons, full shape) -->
     <Style x:Key="FineTuneIconButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="{StaticResource FineTuneClearBrush}" />
         <Setter Property="Foreground" Value="{ThemeResource FineTuneTextSecondaryBrush}" />
@@ -266,7 +301,7 @@
                                 </VisualState>
                                 <VisualState x:Name="Disabled">
                                     <VisualState.Setters>
-                                        <Setter Target="Root.Opacity" Value="0.4" />
+                                        <Setter Target="Root.Opacity" Value="0.38" />
                                     </VisualState.Setters>
                                 </VisualState>
                             </VisualStateGroup>
@@ -287,7 +322,7 @@
     <Style x:Key="FineTuneHeaderIconButtonStyle" TargetType="Button" BasedOn="{StaticResource FineTuneIconButtonStyle}">
         <Setter Property="Width" Value="{StaticResource FineTuneHeaderButtonSize}" />
         <Setter Property="Height" Value="{StaticResource FineTuneHeaderButtonSize}" />
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontSize" Value="18" />
     </Style>
 
     <Style x:Key="FineTuneIconToggleButtonStyle" TargetType="ToggleButton">
@@ -330,30 +365,33 @@
                                 </VisualState>
                                 <VisualState x:Name="Disabled">
                                     <VisualState.Setters>
-                                        <Setter Target="Root.Opacity" Value="0.4" />
+                                        <Setter Target="Root.Opacity" Value="0.38" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Checked">
                                     <VisualState.Setters>
-                                        <Setter Target="Presenter.Foreground" Value="{StaticResource FineTuneAccentBrush}" />
+                                        <Setter Target="Root.Background" Value="{ThemeResource FineTuneAccentBrush}" />
+                                        <Setter Target="Presenter.Foreground" Value="{ThemeResource FineTuneOnAccentBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="CheckedPointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="Root.Background" Value="{ThemeResource FineTuneHoverSurfaceBrush}" />
-                                        <Setter Target="Presenter.Foreground" Value="{StaticResource FineTuneAccentBrush}" />
+                                        <Setter Target="Root.Background" Value="{ThemeResource FineTuneAccentBrush}" />
+                                        <Setter Target="Root.Opacity" Value="0.92" />
+                                        <Setter Target="Presenter.Foreground" Value="{ThemeResource FineTuneOnAccentBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="CheckedPressed">
                                     <VisualState.Setters>
-                                        <Setter Target="Root.Background" Value="{ThemeResource FineTunePressedSurfaceBrush}" />
-                                        <Setter Target="Presenter.Foreground" Value="{StaticResource FineTuneAccentBrush}" />
+                                        <Setter Target="Root.Background" Value="{ThemeResource FineTuneAccentBrush}" />
+                                        <Setter Target="Root.Opacity" Value="0.88" />
+                                        <Setter Target="Presenter.Foreground" Value="{ThemeResource FineTuneOnAccentBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="CheckedDisabled">
                                     <VisualState.Setters>
-                                        <Setter Target="Root.Opacity" Value="0.4" />
-                                        <Setter Target="Presenter.Foreground" Value="{StaticResource FineTuneAccentBrush}" />
+                                        <Setter Target="Root.Opacity" Value="0.38" />
+                                        <Setter Target="Presenter.Foreground" Value="{ThemeResource FineTuneAccentBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Indeterminate" />
@@ -369,7 +407,7 @@
                                 </VisualState>
                                 <VisualState x:Name="IndeterminateDisabled">
                                     <VisualState.Setters>
-                                        <Setter Target="Root.Opacity" Value="0.4" />
+                                        <Setter Target="Root.Opacity" Value="0.38" />
                                     </VisualState.Setters>
                                 </VisualState>
                             </VisualStateGroup>
@@ -387,20 +425,24 @@
         </Setter>
     </Style>
 
+    <!-- M3 text button: label large, full shape, primary-coloured label -->
     <Style x:Key="FineTuneTextButtonStyle" TargetType="Button" BasedOn="{StaticResource FineTuneIconButtonStyle}">
         <Setter Property="Width" Value="Auto" />
         <Setter Property="Height" Value="Auto" />
-        <Setter Property="MinHeight" Value="24" />
-        <Setter Property="Padding" Value="8,3,8,3" />
-        <Setter Property="FontFamily" Value="Segoe UI Variable Text,Segoe UI" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="12,6,12,6" />
+        <Setter Property="Foreground" Value="{ThemeResource FineTuneAccentBrush}" />
+        <Setter Property="FontFamily" Value="{StaticResource FineTuneTextFontFamily}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="IsTextScaleFactorEnabled" Value="True" />
     </Style>
 
+    <!-- M3 filled button: primary container colour roles, full shape -->
     <Style x:Key="FineTuneAccentTextButtonStyle" TargetType="Button" BasedOn="{StaticResource FineTuneTextButtonStyle}">
-        <Setter Property="Background" Value="{StaticResource FineTuneAccentBrush}" />
-        <Setter Property="Foreground" Value="{StaticResource FineTuneOnAccentBrush}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Background" Value="{ThemeResource FineTuneAccentBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource FineTuneOnAccentBrush}" />
+        <Setter Property="Padding" Value="16,6,16,6" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -410,24 +452,24 @@
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="PointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="Overlay.Background" Value="#1FFFFFFF" />
+                                        <Setter Target="Overlay.Opacity" Value="0.08" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <VisualState.Setters>
-                                        <Setter Target="Overlay.Background" Value="#29000000" />
+                                        <Setter Target="Overlay.Opacity" Value="0.10" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Disabled">
                                     <VisualState.Setters>
-                                        <Setter Target="Presenter.Opacity" Value="0.5" />
-                                        <Setter Target="Overlay.Background" Value="#33808080" />
+                                        <Setter Target="Presenter.Opacity" Value="0.38" />
+                                        <Setter Target="Fill.Opacity" Value="0.12" />
                                     </VisualState.Setters>
                                 </VisualState>
                             </VisualStateGroup>
                         </VisualStateManager.VisualStateGroups>
-                        <Border Background="{TemplateBinding Background}" />
-                        <Border x:Name="Overlay" Background="{StaticResource FineTuneClearBrush}" />
+                        <Border x:Name="Fill" Background="{TemplateBinding Background}" />
+                        <Border x:Name="Overlay" Background="{TemplateBinding Foreground}" Opacity="0" />
                         <ContentPresenter x:Name="Presenter"
                                           Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}"
@@ -445,13 +487,14 @@
     <Style x:Key="FineTuneInlineEditorTextBoxStyle" TargetType="TextBox">
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="MinHeight" Value="0" />
-        <Setter Property="Height" Value="20" />
-        <Setter Property="Padding" Value="2,1,2,1" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="Padding" Value="4,2,4,2" />
+        <Setter Property="FontFamily" Value="{StaticResource FineTuneTextFontFamily}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="TextAlignment" Value="Right" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="CornerRadius" Value="8" />
         <Setter Property="InputScope" Value="Number" />
         <Setter Property="IsSpellCheckEnabled" Value="False" />
         <Setter Property="IsTextPredictionEnabled" Value="False" />

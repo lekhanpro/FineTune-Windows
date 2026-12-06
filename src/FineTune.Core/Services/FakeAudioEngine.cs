@@ -10,7 +10,7 @@ namespace FineTune.Services;
 /// Events are raised synchronously on the calling thread. SetDefaultDevice raises DefaultChanged
 /// (like Windows echoing an IPolicyConfig change). Simulate* helpers model OS-side behaviour.
 /// </summary>
-public sealed class FakeAudioEngine : IAudioEngine
+public sealed partial class FakeAudioEngine : IAudioEngine
 {
     private readonly object _gate = new();
     private readonly List<AudioDeviceInfo> _devices = new();
@@ -30,7 +30,7 @@ public sealed class FakeAudioEngine : IAudioEngine
     /// <summary>Tier reported after Initialize.</summary>
     public EngineTier ConfiguredTier { get; set; }
 
-    public int AbiVersion => 1;
+    public int AbiVersion => 2;
     public bool IsInitialized { get; private set; }
     public EngineTier Tier => IsInitialized ? ConfiguredTier : EngineTier.Driverless;
     public bool IsVirtualSinkInstalled => ConfiguredTier == EngineTier.FullDsp;

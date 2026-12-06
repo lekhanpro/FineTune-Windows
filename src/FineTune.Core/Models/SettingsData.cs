@@ -7,14 +7,15 @@ using System.Text.Json.Serialization;
 namespace FineTune.Models;
 
 /// <summary>
-/// Root of %LOCALAPPDATA%\FineTune\settings.json — FineTune v12 schema (spec §6).
+/// Root of %LOCALAPPDATA%\FineTune\settings.json — FineTune v12 schema (spec §6) plus the additive
+/// Windows v13 keys (scenes, activeScene, jamRoom, recorder, sleepTimer; see docs/CORE_API_V2.md).
 /// Every key is exactly the camelCase name from the spec. All dictionaries are keyed
 /// case-insensitively (OrdinalIgnoreCase) after <see cref="Normalize"/>.
 /// Mutate only through <see cref="FineTune.Services.SettingsManager.Update"/>.
 /// </summary>
 public sealed class SettingsData
 {
-    public const int CurrentVersion = 12;
+    public const int CurrentVersion = 13;
 
     private static Dictionary<string, T> NewMap<T>() => new(StringComparer.OrdinalIgnoreCase);
 
@@ -118,6 +119,25 @@ public sealed class SettingsData
     [JsonPropertyName("appSettings")]
     public AppSettings AppSettings { get; set; } = new();
 
+    // ---- v13 (additive) ----
+
+    /// <summary>Saved scenes in user order.</summary>
+    [JsonPropertyName("scenes")]
+    public List<Scene> Scenes { get; set; } = new();
+
+    /// <summary>Id of the scene applied last (null = none).</summary>
+    [JsonPropertyName("activeScene")]
+    public string? ActiveScene { get; set; }
+
+    [JsonPropertyName("jamRoom")]
+    public JamRoomSettings JamRoom { get; set; } = new();
+
+    [JsonPropertyName("recorder")]
+    public RecorderSettings Recorder { get; set; } = new();
+
+    [JsonPropertyName("sleepTimer")]
+    public SleepTimerSettings SleepTimer { get; set; } = new();
+
     /// <summary>Unknown keys are preserved on save.</summary>
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
@@ -175,6 +195,28 @@ public sealed class SettingsData
 
         AppSettings ??= new AppSettings();
         AppSettings.Normalize();
+
+        var scenes = new List<Scene>();
+        var sceneIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var scene in Scenes ?? new List<Scene>())
+        {
+            if (scene is null) continue;
+            scene.Normalize();
+            if (!sceneIds.Add(scene.Id))
+            {
+                scene.Id = Guid.NewGuid().ToString("D");
+                sceneIds.Add(scene.Id);
+            }
+            scenes.Add(scene);
+        }
+        Scenes = scenes;
+        if (string.IsNullOrWhiteSpace(ActiveScene) || !sceneIds.Contains(ActiveScene)) ActiveScene = null;
+        JamRoom ??= new JamRoomSettings();
+        JamRoom.Normalize();
+        Recorder ??= new RecorderSettings();
+        Recorder.Normalize();
+        SleepTimer ??= new SleepTimerSettings();
+        SleepTimer.Normalize();
     }
 
     private static Dictionary<string, T> RebuildValues<T>(Dictionary<string, T>? source, Func<T, T?> map) where T : struct

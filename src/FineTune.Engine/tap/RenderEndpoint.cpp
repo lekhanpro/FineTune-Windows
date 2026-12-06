@@ -132,6 +132,7 @@ HRESULT RenderEndpoint::open(IMMDevice* device, const std::wstring& uid, int sou
     const double latency = std::max(targetLatencyMs, 2.0 * 1000.0 * bufferFrames_ / format_.sampleRate);
     const size_t ringSamples = static_cast<size_t>(std::ceil(sourceRate * kRingSeconds)) * static_cast<size_t>(sourceChannels);
     if (!ring_.prepare(std::max<size_t>(ringSamples, static_cast<size_t>(sourceChannels) * 4096))) return E_OUTOFMEMORY;
+    latencyMs_ = latency + 1000.0 * bufferFrames_ / format_.sampleRate;
     drift_.prepare(sourceChannels, sourceRate, static_cast<double>(format_.sampleRate), static_cast<int>(bufferFrames_),
                    latency);
     scratch_.assign(static_cast<size_t>(bufferFrames_) * sourceChannels, 0.0f);

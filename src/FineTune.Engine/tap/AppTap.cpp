@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "../jam/GainLinks.h"
 #include "../src/Log.h"
 
 namespace ft {
@@ -29,15 +30,32 @@ AppTap::~AppTap() { stop(); }
 
 void AppTap::onPacket(void* context, const float* interleaved, uint32_t frames) {
     AppTap* self = static_cast<AppTap*>(context);
+    // Post-DSP multiplier: sleep-timer fade x Jam Room backing gain (atomics only).
+    float post = jam::GainLinks::sleepFade().load(std::memory_order_relaxed);
+    if (self->backingLinked_.load(std::memory_order_relaxed)) post *= jam::GainLinks::jamBackingGain().load(std::memory_order_relaxed);
+    self->chain_.setPostGain(post);
     const uint32_t capacity = static_cast<uint32_t>(self->processed_.size() / static_cast<size_t>(self->chain_.outputChannels()));
     uint32_t offset = 0;
     while (offset < frames) {
         const uint32_t n = std::min(capacity, frames - offset);
         self->chain_.process(interleaved + static_cast<size_t>(offset) * self->chain_.inputChannels(), self->processed_.data(),
                              static_cast<int>(n));
+        self->spectrum_.push(self->processed_.data(), static_cast<int>(n), self->chain_.outputChannels());
         self->renderer_.write(self->processed_.data(), n);
         offset += n;
     }
+}
+
+void AppTap::computeSpectrum(float* bins, int count) {
+    const uint64_t now = steadyMs();
+    const bool stale = !spectrum_.enabled() || now - spectrumLastRequest_ > 500;
+    spectrumLastRequest_ = now;
+    spectrum_.setEnabled(true);
+    spectrum_.compute(bins, count, stale);
+}
+
+void AppTap::spectrumIdleCheck(uint64_t nowMs, uint64_t idleMs) {
+    if (spectrum_.enabled() && nowMs - spectrumLastRequest_ > idleMs) spectrum_.setEnabled(false);
 }
 
 HRESULT AppTap::start(const std::vector<Destination>& destinations, const TapSettings& settings, uint32_t captureRate,
@@ -65,6 +83,8 @@ HRESULT AppTap::start(const std::vector<Destination>& destinations, const TapSet
 
     chain_.prepare(static_cast<double>(captureRate), captureChannels, captureChannels);
     processed_.assign(static_cast<size_t>(capture_.maxFramesPerCallback()) * captureChannels, 0.0f);
+    spectrum_.setEnabled(false);
+    spectrum_.prepare(static_cast<double>(captureRate));
     hasApplied_ = false;
     applyInternal(settings, true);
 

@@ -4,38 +4,58 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using FineTune.DesignSystem;
+using FineTune.Material;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
-using Windows.System;
 
 namespace FineTune.Components;
 
-/// <summary>One segment of a <see cref="SegmentedPill"/> (glyph and/or text).</summary>
+/// <summary>One segment of a <see cref="SegmentedPill"/> (icon and/or text).</summary>
 public sealed class SegmentedPillItem
 {
-    /// <summary>Segoe Fluent Icons glyph (header Output/Input pill).</summary>
+    /// <summary>Material Symbols Rounded glyph (preferred since the M3 redesign, e.g. <see cref="M3Glyphs.VolumeUp"/>).</summary>
+    public string? Symbol { get; set; }
+
+    /// <summary>
+    /// Legacy Segoe Fluent glyph. The header Output / Input glyphs (<see cref="Glyphs.Speaker"/>,
+    /// <see cref="Glyphs.Microphone"/>) are translated to Material; any other value is used as a Material glyph.
+    /// Ignored when <see cref="Symbol"/> is set.
+    /// </summary>
     public string? Glyph { get; set; }
 
     /// <summary>Text label (DevicePicker "Single" / "Multi").</summary>
     public string? Text { get; set; }
 
+    /// <summary>Tooltip (icon-only segments). The M3 group uses one string for tooltip + Narrator name.</summary>
     public string? ToolTip { get; set; }
 
     /// <summary>Screen-reader name (defaults to <see cref="ToolTip"/> / <see cref="Text"/>).</summary>
     public string? AutomationName { get; set; }
 
     internal string DisplayName => AutomationName ?? ToolTip ?? Text ?? string.Empty;
+
+    internal string ResolvedGlyph
+    {
+        get
+        {
+            if (!string.IsNullOrEmpty(Symbol)) return Symbol;
+            if (string.IsNullOrEmpty(Glyph)) return string.Empty;
+            if (Glyph == Glyphs.Speaker || Glyph == Glyphs.Volume3) return M3Glyphs.VolumeUp;
+            if (Glyph == Glyphs.Microphone) return M3Glyphs.Mic;
+            return Glyph;
+        }
+    }
 }
 
 /// <summary>
-/// Segmented pill toggle (spec §6): equal-width segments on a pill track with a raised indicator that slides
-/// (200 ms ease-out) to the selected segment. Header Output (<c>speaker</c>) / Input (<c>mic</c>) uses 26 × 26
-/// glyph segments; the DevicePicker uses text segments ("Single" / "Multi"). ←/→ change the selection when focused.
+/// Segmented toggle (spec §6 header Output / Input, DevicePicker Single / Multi), rendered since the M3 redesign by the
+/// Material 3 Expressive connected button group (<see cref="M3SegmentedButtonGroup"/>: 2 dp gaps, selected segment
+/// morphs to a full pill in <c>primary</c>, single Tab stop, arrows / Home / End move the selection, Selection
+/// automation with RadioButton items). This wrapper keeps the original API (<see cref="Items"/> as
+/// <see cref="SegmentedPillItem"/>s, <see cref="SelectedIndex"/>, <see cref="SegmentWidth"/>,
+/// <see cref="SegmentHeight"/>, <see cref="SelectionChanged"/>) so existing hosts compile unchanged.
 /// </summary>
 [ContentProperty(Name = nameof(Items))]
 public sealed partial class SegmentedPill : UserControl
@@ -52,18 +72,19 @@ public sealed partial class SegmentedPill : UserControl
     public static readonly DependencyProperty SegmentHeightProperty = DependencyProperty.Register(
         nameof(SegmentHeight), typeof(double), typeof(SegmentedPill), new PropertyMetadata(DesignTokens.SegmentButtonSize, OnGeometryChanged));
 
-    private const double TrackPadding = 2.0;
-    private readonly List<Button> _buttons = new();
+    /// <summary>Gap between connected segments (M3 Expressive button group).</summary>
+    private const double SegmentGap = 2.0;
+
     private INotifyCollectionChanged? _observed;
-    private Storyboard? _slide;
-    private bool _hasLaidOut;
+    private bool _syncing;
 
     public SegmentedPill()
     {
         InitializeComponent();
         Items = new ObservableCollection<SegmentedPillItem>();
-        Host.SizeChanged += (_, _) => UpdateIndicator(animate: false);
-        ActualThemeChanged += (_, _) => UpdateSelectionVisuals();
+        Group.SelectionChanged += OnGroupSelectionChanged;
+        RegisterPropertyChangedCallback(AutomationProperties.NameProperty, (_, _) =>
+            AutomationProperties.SetName(Group, AutomationProperties.GetName(this)));
         Loaded += (_, _) =>
         {
             Observe(Items);
@@ -88,18 +109,22 @@ public sealed partial class SegmentedPill : UserControl
         set => SetValue(SelectedIndexProperty, value);
     }
 
-    /// <summary>Fixed segment width (26 for the header); NaN = segments share the control width equally.</summary>
+    /// <summary>Fixed segment width (icon-only header segments); NaN = segments share the control width.</summary>
     public double SegmentWidth
     {
         get => (double)GetValue(SegmentWidthProperty);
         set => SetValue(SegmentWidthProperty, value);
     }
 
+    /// <summary>Segment height (40 default; 32 compact).</summary>
     public double SegmentHeight
     {
         get => (double)GetValue(SegmentHeightProperty);
         set => SetValue(SegmentHeightProperty, value);
     }
+
+    /// <summary>The hosted M3 group (for hosts that want M3-only features such as <c>ShowCheckmark</c>).</summary>
+    public M3SegmentedButtonGroup InnerGroup => Group;
 
     private int Count => Items?.Count ?? 0;
 
@@ -113,8 +138,7 @@ public sealed partial class SegmentedPill : UserControl
     private static void OnSelectedIndexChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var pill = (SegmentedPill)d;
-        pill.UpdateSelectionVisuals();
-        pill.UpdateIndicator(animate: pill._hasLaidOut);
+        pill.PushSelection();
         pill.SelectionChanged?.Invoke(pill, (int)e.NewValue);
     }
 
@@ -132,190 +156,64 @@ public sealed partial class SegmentedPill : UserControl
 
     private void RebuildSegments()
     {
+        if (Group is null) return;
         int count = Count;
         double height = SegmentHeight > 0 ? SegmentHeight : DesignTokens.SegmentButtonSize;
-        bool fixedWidth = !double.IsNaN(SegmentWidth) && SegmentWidth > 0;
-
-        Track.CornerRadius = new CornerRadius((height + 2 * TrackPadding) / 2.0);
-        Indicator.CornerRadius = new CornerRadius(height / 2.0);
-        Host.Height = height;
-        if (fixedWidth)
+        _syncing = true;
+        try
         {
-            Width = count * SegmentWidth + 2 * TrackPadding;
-        }
-
-        SegmentsGrid.Children.Clear();
-        SegmentsGrid.ColumnDefinitions.Clear();
-        _buttons.Clear();
-        for (int i = 0; i < count; i++)
-        {
-            var item = Items[i];
-            SegmentsGrid.ColumnDefinitions.Add(new ColumnDefinition
+            Group.SegmentHeight = height;
+            Group.Items.Clear();
+            for (int i = 0; i < count; i++)
             {
-                Width = fixedWidth ? new GridLength(SegmentWidth) : new GridLength(1, GridUnitType.Star),
-            });
-            var button = CreateButton(item, i, height);
-            Grid.SetColumn(button, i);
-            SegmentsGrid.Children.Add(button);
-            _buttons.Add(button);
+                var item = Items[i];
+                Group.Items.Add(new M3Segment
+                {
+                    Text = item.Text ?? string.Empty,
+                    Glyph = item.ResolvedGlyph,
+                    Label = item.DisplayName,
+                    Tag = i,
+                });
+            }
+            bool fixedWidth = !double.IsNaN(SegmentWidth) && SegmentWidth > 0;
+            if (fixedWidth && count > 0)
+            {
+                Group.Width = count * SegmentWidth + (count - 1) * SegmentGap;
+                Group.HorizontalAlignment = HorizontalAlignment.Left;
+            }
+            else
+            {
+                Group.ClearValue(WidthProperty);
+                Group.HorizontalAlignment = HorizontalAlignment.Stretch;
+            }
         }
-        Indicator.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        UpdateSelectionVisuals();
-        UpdateIndicator(animate: false);
+        finally
+        {
+            _syncing = false;
+        }
+        PushSelection();
     }
 
-    private Button CreateButton(SegmentedPillItem item, int index, double height)
+    private void PushSelection()
     {
-        bool hasGlyph = !string.IsNullOrEmpty(item.Glyph);
-        bool hasText = !string.IsNullOrEmpty(item.Text);
-        object content;
-        if (hasGlyph && hasText)
-        {
-            var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-            panel.Children.Add(new TextBlock { Text = item.Glyph, FontFamily = new FontFamily(Glyphs.FontFamily), FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
-            panel.Children.Add(new TextBlock { Text = item.Text, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
-            content = panel;
-        }
-        else if (hasText)
-        {
-            content = new TextBlock { Text = item.Text, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-        }
-        else
-        {
-            content = item.Glyph ?? string.Empty;
-        }
-
-        var button = new Button
-        {
-            Style = FindStyle("FineTuneIconButtonStyle"),
-            Content = content,
-            Width = double.NaN,
-            Height = height,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            Background = new SolidColorBrush(DesignTokens.Clear),
-            CornerRadius = new CornerRadius(height / 2.0),
-            IsTabStop = false,
-            Tag = index,
-        };
-        if (!string.IsNullOrEmpty(item.ToolTip)) ToolTipService.SetToolTip(button, item.ToolTip);
-        AutomationProperties.SetName(button, item.DisplayName);
-        AutomationProperties.SetPositionInSet(button, index + 1);
-        AutomationProperties.SetSizeOfSet(button, Count);
-        button.Click += OnSegmentClick;
-        return button;
-    }
-
-    private static Style? FindStyle(string key)
-    {
-        if (Application.Current?.Resources is { } resources && TryFind(resources, key, out object? value) && value is Style style)
-        {
-            return style;
-        }
-        return null;
-    }
-
-    private static bool TryFind(ResourceDictionary dictionary, string key, out object? value)
-    {
-        if (dictionary.TryGetValue(key, out value)) return true;
-        foreach (var merged in dictionary.MergedDictionaries)
-        {
-            if (TryFind(merged, key, out value)) return true;
-        }
-        value = null;
-        return false;
-    }
-
-    private void OnSegmentClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: int index }) Select(index);
-    }
-
-    private void Select(int index)
-    {
-        if (Count == 0) return;
-        SelectedIndex = Math.Clamp(index, 0, Count - 1);
-    }
-
-    private void UpdateSelectionVisuals()
-    {
-        int selected = SelectedIndex;
-        Brush primary = ThemeBrushes.Get(this, "FineTuneTextPrimaryBrush");
-        Brush secondary = ThemeBrushes.Get(this, "FineTuneTextSecondaryBrush");
-        for (int i = 0; i < _buttons.Count; i++)
-        {
-            bool isSelected = i == selected;
-            _buttons[i].Foreground = isSelected ? primary : secondary;
-            AutomationProperties.SetItemStatus(_buttons[i], isSelected ? "Selected" : string.Empty);
-        }
-    }
-
-    private void UpdateIndicator(bool animate)
-    {
+        if (Group is null) return;
         int count = Count;
-        double hostWidth = Host.ActualWidth;
-        if (count == 0 || hostWidth <= 0) return;
-        bool fixedWidth = !double.IsNaN(SegmentWidth) && SegmentWidth > 0;
-        double segment = fixedWidth ? SegmentWidth : hostWidth / count;
-        int selected = Math.Clamp(SelectedIndex, 0, count - 1);
-        bool valid = SelectedIndex >= 0 && SelectedIndex < count;
-        Indicator.Width = segment;
-        Indicator.Opacity = valid ? 1.0 : 0.0;
-        double target = selected * segment;
-
-        _slide?.Stop();
-        _slide = null;
-        if (!animate)
+        int index = SelectedIndex >= 0 && SelectedIndex < count ? SelectedIndex : -1;
+        if (Group.SelectedIndex == index) return;
+        _syncing = true;
+        try
         {
-            IndicatorTranslate.X = target;
-            _hasLaidOut = true;
-            return;
+            Group.SelectedIndex = index;
         }
-
-        var animation = new DoubleAnimation
+        finally
         {
-            To = target,
-            Duration = new Duration(DesignTokens.IndicatorSlideDuration),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-        };
-        Storyboard.SetTarget(animation, IndicatorTranslate);
-        Storyboard.SetTargetProperty(animation, "X");
-        var storyboard = new Storyboard();
-        storyboard.Children.Add(animation);
-        storyboard.Completed += (_, _) =>
-        {
-            if (!ReferenceEquals(_slide, storyboard)) return;
-            // Pin the final value so later layout passes do not snap back to the pre-animation base value.
-            storyboard.Stop();
-            IndicatorTranslate.X = target;
-            _slide = null;
-        };
-        _slide = storyboard;
-        storyboard.Begin();
+            _syncing = false;
+        }
     }
 
-    protected override void OnKeyDown(KeyRoutedEventArgs e)
+    private void OnGroupSelectionChanged(object? sender, M3SegmentSelectionChangedEventArgs e)
     {
-        switch (e.Key)
-        {
-            case VirtualKey.Left:
-                Select(SelectedIndex - 1);
-                e.Handled = true;
-                break;
-            case VirtualKey.Right:
-                Select(SelectedIndex + 1);
-                e.Handled = true;
-                break;
-            case VirtualKey.Home:
-                Select(0);
-                e.Handled = true;
-                break;
-            case VirtualKey.End:
-                Select(Count - 1);
-                e.Handled = true;
-                break;
-            default:
-                base.OnKeyDown(e);
-                break;
-        }
+        if (_syncing || e.SelectedIndex < 0 || e.SelectedIndex >= Count) return;
+        SelectedIndex = e.SelectedIndex;
     }
 }

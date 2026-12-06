@@ -64,7 +64,7 @@ public interface INavigableRow
 /// <summary>The popup surface the keyboard model drives (implemented by <see cref="TrayPopupViewModel"/>).</summary>
 public interface IPopupNavHost
 {
-    /// <summary>Visible devices (current tab) followed by visible apps, in on-screen order.</summary>
+    /// <summary>Visible devices (current tab) followed by visible apps, in on-screen order. Empty while editing / on the Jam tab.</summary>
     IReadOnlyList<INavigableRow> NavigableRows { get; }
 
     /// <summary>Row of the current default device of the visible tab (first-keypress wake target).</summary>
@@ -88,42 +88,65 @@ public interface IPopupNavHost
     /// <summary>Tab on a device row: Output ↔ Input.</summary>
     void ToggleTab();
 
+    /// <summary>Selected header tab (0 Output, 1 Input, 2 Jam).</summary>
+    int SelectedTabIndex { get; }
+
+    /// <summary>Number of header tabs.</summary>
+    int TabCount { get; }
+
+    /// <summary>Selects a header tab (Ctrl+1…3).</summary>
+    void SelectTab(int index);
+
     void ClosePopup();
 
     void Quit();
 }
 
 /// <summary>
-/// Full popup keyboard navigation (spec §6 "Full Popup Keyboard Navigation"):
-/// ↑/↓ move across visible devices + apps (first keypress wakes focus onto the default device; the focused row is
-/// auto-scrolled to the centre); ←/→ adjust volume (Shift = 2× step); 0–9 type a percentage (Backspace deletes a
-/// digit, Enter commits, Esc cancels); M toggles mute; Enter/Space activates (device → default + close,
-/// app → toggle EQ); Tab toggles Output ↔ Input on device rows; layered Esc: cancel digit entry → collapse Device
-/// Inspector → exit Edit Mode → collapse App EQ → close popup; Ctrl+Q quits.
+/// Full popup keyboard navigation (spec §6 "Full Popup Keyboard Navigation", parity <c>PopupKeyboardNavModel.swift</c>):
+/// ↑/↓ move across visible devices + apps (the first key wakes focus onto the default device without moving; the
+/// focused row is auto-scrolled to the centre); ←/→ adjust volume (Shift = 2× step); 0–9 type a percentage (up to four
+/// digits, Backspace deletes, Enter commits only values within 0–100, Esc cancels); M toggles mute; Enter/Space
+/// activates (device → default + close, app → toggle EQ); Tab toggles Output ↔ Input on device rows; Ctrl+Tab /
+/// Ctrl+Shift+Tab cycle the header tabs (Output → Input → Jam); Ctrl+1…3 select a tab; layered Esc: cancel digit entry
+/// → collapse Device Inspector → exit Edit Mode → collapse App EQ → close popup; Ctrl+Q quits.
+/// <para>The keyboard highlight is keyboard-only: pointer clicks (<see cref="Focus"/>) remember the row but show the
+/// highlight only once a navigation key engaged the keyboard (<see cref="IsEngaged"/>).</para>
 /// </summary>
 public sealed class PopupKeyboardNavModel : ObservableObject
 {
-    /// <summary>Maximum typed digits ("100").</summary>
-    public const int MaxDigits = 3;
+    /// <summary>Maximum typed digits (upstream buffer: 4, values above 100 are rejected at commit).</summary>
+    public const int MaxDigits = 4;
 
     private readonly IPopupNavHost _host;
     private string? _focusedKey;
     private NavRowKind _focusedKind;
     private string _digits = string.Empty;
+    private bool _isEngaged;
 
     public PopupKeyboardNavModel(IPopupNavHost host)
     {
         _host = host ?? throw new ArgumentNullException(nameof(host));
     }
 
-    /// <summary>Raised when the focused row should be scrolled to the centre of the viewport.</summary>
+    /// <summary>Raised when the focused row should be scrolled into view (centre after keyboard moves).</summary>
     public event EventHandler<INavigableRow>? ScrollIntoViewRequested;
 
-    /// <summary>Key of the focused row (null = no keyboard focus yet).</summary>
+    /// <summary>A header tab was selected with the keyboard (Ctrl+Tab, Ctrl+digit, Tab on a device row). Arg = tab index.</summary>
+    public event EventHandler<int>? TabSelectedByKeyboard;
+
+    /// <summary>Key of the focused row (null = no focus yet).</summary>
     public string? FocusedKey
     {
         get => _focusedKey;
         private set => SetProperty(ref _focusedKey, value);
+    }
+
+    /// <summary>True once a navigation key was pressed since the popup opened (the highlight is shown only then).</summary>
+    public bool IsEngaged
+    {
+        get => _isEngaged;
+        private set => SetProperty(ref _isEngaged, value);
     }
 
     /// <summary>The digits typed so far ("" when not entering a number).</summary>
@@ -155,15 +178,7 @@ public sealed class PopupKeyboardNavModel : ObservableObject
     /// <summary>Handles one key press. Returns true when the key was consumed.</summary>
     public bool HandleKey(PopupNavKey key, bool shift = false, bool control = false)
     {
-        if (control)
-        {
-            if (key == PopupNavKey.Q)
-            {
-                _host.Quit();
-                return true;
-            }
-            return false;
-        }
+        if (control) return HandleControlKey(key, shift);
 
         switch (key)
         {
@@ -203,12 +218,14 @@ public sealed class PopupKeyboardNavModel : ObservableObject
             case PopupNavKey.Tab:
             {
                 var row = FocusedRow;
-                if (row is null || row.Kind != NavRowKind.Device) return false;
+                if (row is null || row.Kind != NavRowKind.Device || shift) return false;
                 CancelDigits();
                 _host.ToggleTab();
+                TabSelectedByKeyboard?.Invoke(this, _host.SelectedTabIndex);
+                IsEngaged = true;
                 var target = _host.DefaultDeviceRow ?? FirstOf(NavRowKind.Device);
-                if (target is not null) Focus(target);
-                else ClearFocus();
+                if (target is not null) FocusCore(target, fromKeyboard: true);
+                else ClearFocusCore(keepEngaged: true);
                 return true;
             }
             case PopupNavKey.Escape:
@@ -245,10 +262,90 @@ public sealed class PopupKeyboardNavModel : ObservableObject
         return true;
     }
 
-    /// <summary>Moves focus to <paramref name="row"/> (also used when the mouse clicks a row).</summary>
+    /// <summary>
+    /// Pointer focus (a mouse click on a row): remembers the row so keyboard actions continue from it, but shows the
+    /// keyboard highlight only when the keyboard is already engaged.
+    /// </summary>
     public void Focus(INavigableRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
+        FocusCore(row, fromKeyboard: false);
+    }
+
+    /// <summary>Keyboard focus: engages the keyboard and shows the highlight.</summary>
+    public void FocusFromKeyboard(INavigableRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        IsEngaged = true;
+        FocusCore(row, fromKeyboard: true);
+    }
+
+    /// <summary>Drops focus and the engaged state (popup hidden, tab switched by mouse, edit mode entered…).</summary>
+    public void ClearFocus() => ClearFocusCore(keepEngaged: false);
+
+    /// <summary>Re-applies the focus flag after the host rebuilt its row list.</summary>
+    public void Resync()
+    {
+        if (_focusedKey is null)
+        {
+            foreach (var other in _host.NavigableRows)
+            {
+                if (other.IsKeyboardFocused) other.IsKeyboardFocused = false;
+            }
+            return;
+        }
+        var row = FocusedRow;
+        if (row is null)
+        {
+            Digits = string.Empty;
+            FocusedKey = null;
+            return;
+        }
+        foreach (var other in _host.NavigableRows)
+        {
+            if (!ReferenceEquals(other, row) && other.IsKeyboardFocused) other.IsKeyboardFocused = false;
+        }
+        row.IsKeyboardFocused = _isEngaged;
+        row.DigitBuffer = IsEnteringDigits ? _digits : null;
+    }
+
+    private bool HandleControlKey(PopupNavKey key, bool shift)
+    {
+        switch (key)
+        {
+            case PopupNavKey.Q:
+                _host.Quit();
+                return true;
+            case PopupNavKey.Tab:
+                return SelectTabByKeyboard(Wrap(_host.SelectedTabIndex + (shift ? -1 : 1)));
+            case >= PopupNavKey.Digit1 and <= PopupNavKey.Digit9:
+            {
+                int index = key - PopupNavKey.Digit1;
+                if (index >= _host.TabCount) return false;
+                return SelectTabByKeyboard(index);
+            }
+            default:
+                return false;
+        }
+    }
+
+    private bool SelectTabByKeyboard(int index)
+    {
+        CancelDigits();
+        if (index != _host.SelectedTabIndex) _host.SelectTab(index);
+        IsEngaged = true;
+        TabSelectedByKeyboard?.Invoke(this, _host.SelectedTabIndex);
+        return true;
+    }
+
+    private int Wrap(int index)
+    {
+        int count = Math.Max(1, _host.TabCount);
+        return ((index % count) + count) % count;
+    }
+
+    private void FocusCore(INavigableRow row, bool fromKeyboard)
+    {
         var previous = FocusedRow;
         if (previous is not null && !ReferenceEquals(previous, row))
         {
@@ -258,12 +355,11 @@ public sealed class PopupKeyboardNavModel : ObservableObject
         if (!ReferenceEquals(previous, row)) Digits = string.Empty;
         _focusedKind = row.Kind;
         FocusedKey = row.NavKey;
-        row.IsKeyboardFocused = true;
-        ScrollIntoViewRequested?.Invoke(this, row);
+        row.IsKeyboardFocused = _isEngaged;
+        if (fromKeyboard || _isEngaged) ScrollIntoViewRequested?.Invoke(this, row);
     }
 
-    /// <summary>Drops keyboard focus (popup hidden, tab switched by mouse...).</summary>
-    public void ClearFocus()
+    private void ClearFocusCore(bool keepEngaged)
     {
         var previous = FocusedRow;
         if (previous is not null)
@@ -278,25 +374,7 @@ public sealed class PopupKeyboardNavModel : ObservableObject
         }
         Digits = string.Empty;
         FocusedKey = null;
-    }
-
-    /// <summary>Re-applies the focus flag after the host rebuilt its row list.</summary>
-    public void Resync()
-    {
-        if (_focusedKey is null) return;
-        var row = FocusedRow;
-        if (row is null)
-        {
-            Digits = string.Empty;
-            FocusedKey = null;
-            return;
-        }
-        foreach (var other in _host.NavigableRows)
-        {
-            if (!ReferenceEquals(other, row) && other.IsKeyboardFocused) other.IsKeyboardFocused = false;
-        }
-        row.IsKeyboardFocused = true;
-        row.DigitBuffer = IsEnteringDigits ? _digits : null;
+        if (!keepEngaged) IsEngaged = false;
     }
 
     private bool Move(int delta)
@@ -305,39 +383,46 @@ public sealed class PopupKeyboardNavModel : ObservableObject
         if (rows.Count == 0) return false;
         CancelDigits();
         var current = FocusedRow;
+        bool wasEngaged = _isEngaged;
+        IsEngaged = true;
         if (current is null)
         {
-            // First keypress wakes focus onto the current default device.
-            var wake = _host.DefaultDeviceRow ?? rows[0];
-            Focus(wake);
+            // First keypress wakes focus onto the current default device (no move).
+            FocusCore(_host.DefaultDeviceRow ?? rows[0], fromKeyboard: true);
+            return true;
+        }
+        if (!wasEngaged)
+        {
+            // A row remembered from a mouse click becomes visible without moving.
+            FocusCore(current, fromKeyboard: true);
             return true;
         }
         int index = IndexOf(rows, current);
         int next = Math.Clamp(index + delta, 0, rows.Count - 1);
-        Focus(rows[next]);
+        FocusCore(rows[next], fromKeyboard: true);
         return true;
     }
 
     private INavigableRow? EnsureFocus()
     {
         var row = FocusedRow;
-        if (row is not null) return row;
-        var wake = _host.DefaultDeviceRow ?? (_host.NavigableRows.Count > 0 ? _host.NavigableRows[0] : null);
-        if (wake is null) return null;
-        Focus(wake);
-        return wake;
+        if (row is null)
+        {
+            row = _host.DefaultDeviceRow ?? (_host.NavigableRows.Count > 0 ? _host.NavigableRows[0] : null);
+            if (row is null) return null;
+        }
+        bool wasEngaged = _isEngaged;
+        IsEngaged = true;
+        if (!wasEngaged || !ReferenceEquals(row, FocusedRow)) FocusCore(row, fromKeyboard: true);
+        return row;
     }
 
     private bool TypeDigit(char digit)
     {
         var row = EnsureFocus();
         if (row is null) return false;
-        string next = _digits.Length >= MaxDigits ? _digits : _digits + digit;
-        // Leading zeros collapse ("07" → "7"); values above 100 clamp to "100".
-        next = next.TrimStart('0');
-        if (next.Length == 0) next = "0";
-        if (int.TryParse(next, out int value) && value > 100) next = "100";
-        SetDigits(next);
+        if (_digits.Length >= MaxDigits) return true; // buffer full: ignore further digits
+        SetDigits(_digits + digit);
         return true;
     }
 
@@ -347,7 +432,12 @@ public sealed class PopupKeyboardNavModel : ObservableObject
         string digits = _digits;
         CancelDigits();
         if (row is null || digits.Length == 0) return true;
-        if (int.TryParse(digits, out int percent)) row.SetVolumePercent(Math.Clamp(percent, 0, 100));
+        // Upstream: only values within 0–100 are applied; anything else leaves the volume unchanged.
+        if (int.TryParse(digits, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int percent)
+            && percent is >= 0 and <= 100)
+        {
+            row.SetVolumePercent(percent);
+        }
         return true;
     }
 

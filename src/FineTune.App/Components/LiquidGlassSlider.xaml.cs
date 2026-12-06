@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
+// Code-built since the M3 redesign (no .xaml twin); the file name is kept for history.
 
 using System.Windows.Input;
 using FineTune.DesignSystem;
+using FineTune.Material;
+using FineTune.Material.ColorScience;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
+using Windows.UI.Core;
 
 namespace FineTune.Components;
 
@@ -28,15 +31,20 @@ public sealed class SliderValueChangedEventArgs : EventArgs
 
     public double NewValue { get; }
 
-    /// <summary>True when caused by pointer / wheel / keyboard / double-click reset (not by a binding update).</summary>
+    /// <summary>True when caused by pointer / wheel / keyboard / double-click reset / automation (not by a binding update).</summary>
     public bool IsUserInput { get; }
 }
 
 /// <summary>
-/// FineTune's "liquid glass" slider (spec §6): thin rounded track, accent fill (grey while muted), and a glassy thumb
-/// that only appears on hover / drag / keyboard focus. Click-to-position, drag, mouse-wheel stepping (Shift = 2×),
-/// optional double-click reset, optional bipolar fill from <see cref="FillOrigin"/> with a centre tick (EQ bands).
-/// Horizontal (row volume) or vertical (EQ band) orientation.
+/// The popup's volume / EQ slider. Since the Material 3 Expressive redesign it renders the M3 slider core
+/// (<see cref="M3SliderBase"/>: thick rounded track split around a slim handle, stop indicators, handle that narrows
+/// on press, RangeValue automation, keyboard) and keeps the original API for existing hosts. Popup-specific input on top
+/// of the M3 core: mouse wheel = <see cref="WheelStep"/> per notch with <b>Shift ×2</b>, precision-touchpad deltas are
+/// applied continuously (upstream <c>ScrollWheelStep</c>), Shift+arrow = 2 × <see cref="KeyboardStep"/>, optional
+/// double-click reset (<see cref="ResetValue"/>), bipolar fill from <see cref="FillOrigin"/> with an origin stop dot.
+/// <see cref="IsMuted"/> paints the active track in M3 <c>error</c> and dims the slider to 50 % (rows bind
+/// <c>IsSilent</c>). Horizontal (row volume) or vertical (EQ band). Set <c>AutomationProperties.Name</c> on this
+/// control; it is forwarded to the inner slider (the wrapper itself is hidden from UI Automation).
 /// </summary>
 public sealed partial class LiquidGlassSlider : UserControl
 {
@@ -44,40 +52,49 @@ public sealed partial class LiquidGlassSlider : UserControl
         nameof(Value), typeof(double), typeof(LiquidGlassSlider), new PropertyMetadata(0.0, OnValueChanged));
 
     public static readonly DependencyProperty MinimumProperty = DependencyProperty.Register(
-        nameof(Minimum), typeof(double), typeof(LiquidGlassSlider), new PropertyMetadata(0.0, OnRangeChanged));
+        nameof(Minimum), typeof(double), typeof(LiquidGlassSlider), new PropertyMetadata(0.0, OnCorePropertyChanged));
 
     public static readonly DependencyProperty MaximumProperty = DependencyProperty.Register(
-        nameof(Maximum), typeof(double), typeof(LiquidGlassSlider), new PropertyMetadata(1.0, OnRangeChanged));
+        nameof(Maximum), typeof(double), typeof(LiquidGlassSlider), new PropertyMetadata(1.0, OnCorePropertyChanged));
 
     public static readonly DependencyProperty WheelStepProperty = DependencyProperty.Register(
         nameof(WheelStep), typeof(double), typeof(LiquidGlassSlider), new PropertyMetadata(DesignTokens.VolumeWheelStep));
 
     public static readonly DependencyProperty KeyboardStepProperty = DependencyProperty.Register(
-        nameof(KeyboardStep), typeof(double), typeof(LiquidGlassSlider), new PropertyMetadata(DesignTokens.VolumeWheelStep));
+        nameof(KeyboardStep), typeof(double), typeof(LiquidGlassSlider), new PropertyMetadata(DesignTokens.VolumeWheelStep, OnCorePropertyChanged));
 
     public static readonly DependencyProperty OrientationProperty = DependencyProperty.Register(
-        nameof(Orientation), typeof(Orientation), typeof(LiquidGlassSlider), new PropertyMetadata(Orientation.Horizontal, OnLayoutInputChanged));
+        nameof(Orientation), typeof(Orientation), typeof(LiquidGlassSlider), new PropertyMetadata(Orientation.Horizontal, OnOrientationChanged));
 
     public static readonly DependencyProperty ResetValueProperty = DependencyProperty.Register(
         nameof(ResetValue), typeof(double), typeof(LiquidGlassSlider), new PropertyMetadata(double.NaN));
 
     public static readonly DependencyProperty FillOriginProperty = DependencyProperty.Register(
-        nameof(FillOrigin), typeof(double), typeof(LiquidGlassSlider), new PropertyMetadata(double.NaN, OnLayoutInputChanged));
+        nameof(FillOrigin), typeof(double), typeof(LiquidGlassSlider), new PropertyMetadata(double.NaN, OnCorePropertyChanged));
 
     public static readonly DependencyProperty ShowCenterTickProperty = DependencyProperty.Register(
-        nameof(ShowCenterTick), typeof(bool), typeof(LiquidGlassSlider), new PropertyMetadata(false, OnLayoutInputChanged));
+        nameof(ShowCenterTick), typeof(bool), typeof(LiquidGlassSlider), new PropertyMetadata(false, OnCorePropertyChanged));
 
     public static readonly DependencyProperty IsMutedProperty = DependencyProperty.Register(
-        nameof(IsMuted), typeof(bool), typeof(LiquidGlassSlider), new PropertyMetadata(false, OnAppearanceChanged));
+        nameof(IsMuted), typeof(bool), typeof(LiquidGlassSlider), new PropertyMetadata(false, OnCorePropertyChanged));
 
     public static readonly DependencyProperty AlwaysShowThumbProperty = DependencyProperty.Register(
-        nameof(AlwaysShowThumb), typeof(bool), typeof(LiquidGlassSlider), new PropertyMetadata(false, OnAppearanceChanged));
+        nameof(AlwaysShowThumb), typeof(bool), typeof(LiquidGlassSlider), new PropertyMetadata(false));
 
     public static readonly DependencyProperty TrackThicknessProperty = DependencyProperty.Register(
-        nameof(TrackThickness), typeof(double), typeof(LiquidGlassSlider), new PropertyMetadata(DesignTokens.SliderTrackHeight, OnLayoutInputChanged));
+        nameof(TrackThickness), typeof(double), typeof(LiquidGlassSlider), new PropertyMetadata(DesignTokens.SliderTrackHeight, OnCorePropertyChanged));
+
+    public static readonly DependencyProperty ShowValueLabelProperty = DependencyProperty.Register(
+        nameof(ShowValueLabel), typeof(bool), typeof(LiquidGlassSlider), new PropertyMetadata(false, OnCorePropertyChanged));
+
+    public static readonly DependencyProperty ValueLabelFormatProperty = DependencyProperty.Register(
+        nameof(ValueLabelFormat), typeof(string), typeof(LiquidGlassSlider), new PropertyMetadata("{0:0}", OnCorePropertyChanged));
+
+    public static readonly DependencyProperty InactiveRoleProperty = DependencyProperty.Register(
+        nameof(InactiveRole), typeof(MaterialColorRole), typeof(LiquidGlassSlider), new PropertyMetadata(MaterialColorRole.SecondaryContainer, OnCorePropertyChanged));
 
     public static readonly DependencyProperty IsDraggingProperty = DependencyProperty.Register(
-        nameof(IsDragging), typeof(bool), typeof(LiquidGlassSlider), new PropertyMetadata(false, OnAppearanceChanged));
+        nameof(IsDragging), typeof(bool), typeof(LiquidGlassSlider), new PropertyMetadata(false));
 
     public static readonly DependencyProperty DragStartedCommandProperty = DependencyProperty.Register(
         nameof(DragStartedCommand), typeof(ICommand), typeof(LiquidGlassSlider), new PropertyMetadata(null));
@@ -85,37 +102,25 @@ public sealed partial class LiquidGlassSlider : UserControl
     public static readonly DependencyProperty DragCompletedCommandProperty = DependencyProperty.Register(
         nameof(DragCompletedCommand), typeof(ICommand), typeof(LiquidGlassSlider), new PropertyMetadata(null));
 
-    private const double ThumbSize = DesignTokens.SliderThumbSize;
-    private const double ThumbRadius = ThumbSize / 2.0;
+    /// <summary>Minimum cross size (the M3 handle is drawn up to 44 dp but rows only reserve 32).</summary>
+    public const double MinimumCrossSize = 32;
 
+    private Core _core;
+    private Func<double, string>? _valueLabelConverter;
+    private bool _pushing;
+    private bool _fromCore;
     private bool _coercing;
-    private bool _userInput;
-    private bool _pointerOver;
-    private bool _hasFocus;
-    private uint? _capturedPointerId;
-    private double _wheelRemainder;
 
     public LiquidGlassSlider()
     {
-        InitializeComponent();
-        Thumb.Width = ThumbSize;
-        Thumb.Height = ThumbSize;
-        Thumb.OpacityTransition = new ScalarTransition { Duration = DesignTokens.HoverFadeDuration };
-
-        Root.SizeChanged += (_, _) => UpdateLayoutVisuals();
-        Root.PointerEntered += OnRootPointerEntered;
-        Root.PointerExited += OnRootPointerExited;
-        Root.PointerPressed += OnRootPointerPressed;
-        Root.PointerMoved += OnRootPointerMoved;
-        Root.PointerReleased += OnRootPointerReleased;
-        Root.PointerCanceled += OnRootPointerCanceled;
-        Root.PointerCaptureLost += OnRootPointerCaptureLost;
-        Root.PointerWheelChanged += OnRootPointerWheelChanged;
-        Root.DoubleTapped += OnRootDoubleTapped;
-        GotFocus += (_, _) => { _hasFocus = true; UpdateAppearance(); };
-        LostFocus += (_, _) => { _hasFocus = false; UpdateAppearance(); };
-        ActualThemeChanged += (_, _) => UpdateAppearance();
-        Loaded += (_, _) => { UpdateLayoutVisuals(); UpdateAppearance(); };
+        IsTabStop = false;
+        AutomationProperties.SetAccessibilityView(this, AccessibilityView.Raw);
+        MinWidth = MinimumCrossSize;
+        MinHeight = MinimumCrossSize;
+        _core = CreateCore();
+        Content = _core;
+        RegisterPropertyChangedCallback(AutomationProperties.NameProperty, (_, _) => ForwardAutomation());
+        RegisterPropertyChangedCallback(AutomationProperties.HelpTextProperty, (_, _) => ForwardAutomation());
     }
 
     /// <summary>Raised whenever <see cref="Value"/> changes.</summary>
@@ -145,14 +150,14 @@ public sealed partial class LiquidGlassSlider : UserControl
         set => SetValue(MaximumProperty, value);
     }
 
-    /// <summary>Value change per wheel notch (Shift doubles it).</summary>
+    /// <summary>Value change per wheel notch (Shift doubles it; touchpads apply fractional notches continuously).</summary>
     public double WheelStep
     {
         get => (double)GetValue(WheelStepProperty);
         set => SetValue(WheelStepProperty, value);
     }
 
-    /// <summary>Value change per arrow key when the slider itself has focus (<c>IsTabStop="True"</c>).</summary>
+    /// <summary>Value change per arrow key while the slider has keyboard focus (Shift doubles it).</summary>
     public double KeyboardStep
     {
         get => (double)GetValue(KeyboardStepProperty);
@@ -172,38 +177,74 @@ public sealed partial class LiquidGlassSlider : UserControl
         set => SetValue(ResetValueProperty, value);
     }
 
-    /// <summary>The fill spans from this value to <see cref="Value"/>; NaN = from <see cref="Minimum"/>.</summary>
+    /// <summary>The active track spans from this value to <see cref="Value"/>; NaN = from <see cref="Minimum"/>.</summary>
     public double FillOrigin
     {
         get => (double)GetValue(FillOriginProperty);
         set => SetValue(FillOriginProperty, value);
     }
 
-    /// <summary>Draws a tick at <see cref="FillOrigin"/> (or the middle of the range when the origin is NaN).</summary>
+    /// <summary>Shows the M3 origin stop dot of a bipolar (<see cref="FillOrigin"/>) slider (EQ bands).</summary>
     public bool ShowCenterTick
     {
         get => (bool)GetValue(ShowCenterTickProperty);
         set => SetValue(ShowCenterTickProperty, value);
     }
 
-    /// <summary>Grey fill instead of accent.</summary>
+    /// <summary>Error-coloured active track and 50 % opacity (rows bind <c>IsSilent</c>).</summary>
     public bool IsMuted
     {
         get => (bool)GetValue(IsMutedProperty);
         set => SetValue(IsMutedProperty, value);
     }
 
-    /// <summary>Show the thumb permanently (EQ bands) instead of only on hover / drag / focus.</summary>
+    /// <summary>Kept for API compatibility: the M3 handle is always visible.</summary>
     public bool AlwaysShowThumb
     {
         get => (bool)GetValue(AlwaysShowThumbProperty);
         set => SetValue(AlwaysShowThumbProperty, value);
     }
 
+    /// <summary>Track thickness (default 12; M3 standard 16, compact 8).</summary>
     public double TrackThickness
     {
         get => (double)GetValue(TrackThicknessProperty);
         set => SetValue(TrackThicknessProperty, value);
+    }
+
+    /// <summary>M3 value bubble while dragging / keyboard-adjusting (off by default: rows show a percentage).</summary>
+    public bool ShowValueLabel
+    {
+        get => (bool)GetValue(ShowValueLabelProperty);
+        set => SetValue(ShowValueLabelProperty, value);
+    }
+
+    /// <summary>Composite format of the bubble and the automation status, e.g. "{0:0}%".</summary>
+    public string ValueLabelFormat
+    {
+        get => (string)GetValue(ValueLabelFormatProperty);
+        set => SetValue(ValueLabelFormatProperty, value);
+    }
+
+    /// <summary>Overrides <see cref="ValueLabelFormat"/> (e.g. a 0..1 volume shown as "75%").</summary>
+    public Func<double, string>? ValueLabelConverter
+    {
+        get => _valueLabelConverter;
+        set
+        {
+            _valueLabelConverter = value;
+            _core.ValueLabelConverter = value;
+        }
+    }
+
+    /// <summary>
+    /// Inactive track colour (M3 default <c>secondaryContainer</c>; rows on a <c>secondaryContainer</c> surface use
+    /// <c>surfaceContainerLowest</c> so the track stays visible).
+    /// </summary>
+    public MaterialColorRole InactiveRole
+    {
+        get => (MaterialColorRole)GetValue(InactiveRoleProperty);
+        set => SetValue(InactiveRoleProperty, value);
     }
 
     /// <summary>True while a pointer drag is in progress (set by the control).</summary>
@@ -225,27 +266,111 @@ public sealed partial class LiquidGlassSlider : UserControl
         set => SetValue(DragCompletedCommandProperty, value);
     }
 
-    // ------------------------------------------------------------------ value / range
+    /// <summary>The hosted M3 slider core (focus target and UI Automation element).</summary>
+    public M3SliderBase Slider => _core;
 
-    private double RangeMin => double.IsNaN(Minimum) ? 0.0 : Math.Min(Minimum, SafeMax);
+    /// <summary>Moves keyboard focus to the inner slider.</summary>
+    public bool FocusSlider(FocusState state) => _core.Focus(state);
 
-    private double SafeMax => double.IsNaN(Maximum) ? 1.0 : Maximum;
+    // ------------------------------------------------------------------ core plumbing
 
-    private double RangeMax => Math.Max(RangeMin, SafeMax);
+    private Core CreateCore()
+    {
+        var core = new Core(Orientation == Orientation.Vertical, this);
+        // Stretch to whatever the host gives this wrapper (the M3 defaults are 44 dp cross / 80 dp min length).
+        core.ClearValue(WidthProperty);
+        core.ClearValue(HeightProperty);
+        core.MinWidth = 0;
+        core.MinHeight = 0;
+        core.HorizontalAlignment = HorizontalAlignment.Stretch;
+        core.VerticalAlignment = VerticalAlignment.Stretch;
+        core.ValueChanged += OnCoreValueChanged;
+        core.DragStarted += OnCoreDragStarted;
+        core.DragCompleted += OnCoreDragCompleted;
+        core.DoubleTapped += OnCoreDoubleTapped;
+        ApplyCoreProperties(core);
+        _pushing = true;
+        try
+        {
+            core.Value = Value;
+        }
+        finally
+        {
+            _pushing = false;
+        }
+        core.ValueLabelConverter = _valueLabelConverter;
+        ForwardAutomation(core);
+        return core;
+    }
+
+    private void ApplyCoreProperties(Core core)
+    {
+        double min = double.IsNaN(Minimum) ? 0 : Minimum;
+        double max = double.IsNaN(Maximum) ? 1 : Maximum;
+        _pushing = true;
+        try
+        {
+            core.Minimum = Math.Min(min, max);
+            core.Maximum = Math.Max(min, max);
+            core.StepFrequency = 0;
+            double step = Math.Abs(KeyboardStep) > 0 ? Math.Abs(KeyboardStep) : DesignTokens.VolumeWheelStep;
+            core.SmallChange = step;
+            core.LargeChange = step * DesignTokens.LargeStepMultiplier * 2;
+            core.OriginValue = FillOrigin;
+            core.ShowStops = ShowCenterTick || double.IsNaN(FillOrigin);
+            core.TrackThickness = TrackThickness > 0 ? TrackThickness : DesignTokens.SliderTrackHeight;
+            core.ShowValueLabel = ShowValueLabel;
+            core.ValueLabelFormat = string.IsNullOrEmpty(ValueLabelFormat) ? "{0:0}" : ValueLabelFormat;
+            core.ActiveRole = IsMuted ? MaterialColorRole.Error : MaterialColorRole.Primary;
+            core.InactiveRole = InactiveRole;
+            core.Opacity = IsMuted ? DesignTokens.MutedSliderOpacity : 1.0;
+        }
+        finally
+        {
+            _pushing = false;
+        }
+    }
+
+    private void ForwardAutomation() => ForwardAutomation(_core);
+
+    private void ForwardAutomation(Core core)
+    {
+        AutomationProperties.SetName(core, AutomationProperties.GetName(this));
+        AutomationProperties.SetHelpText(core, AutomationProperties.GetHelpText(this));
+    }
+
+    private static void OnCorePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var slider = (LiquidGlassSlider)d;
+        slider.ApplyCoreProperties(slider._core);
+        if (e.Property == MinimumProperty || e.Property == MaximumProperty)
+        {
+            double coerced = slider.Coerce(slider.Value);
+            if (!coerced.Equals(slider.Value)) slider.Value = coerced;
+        }
+    }
+
+    private static void OnOrientationChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var slider = (LiquidGlassSlider)d;
+        Core old = slider._core;
+        old.ValueChanged -= slider.OnCoreValueChanged;
+        old.DragStarted -= slider.OnCoreDragStarted;
+        old.DragCompleted -= slider.OnCoreDragCompleted;
+        old.DoubleTapped -= slider.OnCoreDoubleTapped;
+        if (slider.IsDragging) slider.OnCoreDragCompleted(old, EventArgs.Empty);
+        slider._core = slider.CreateCore();
+        slider.Content = slider._core;
+    }
 
     private double Coerce(double value)
     {
-        if (double.IsNaN(value)) return RangeMin;
-        return Math.Clamp(value, RangeMin, RangeMax);
+        double min = double.IsNaN(Minimum) ? 0 : Minimum;
+        double max = double.IsNaN(Maximum) ? 1 : Maximum;
+        double lo = Math.Min(min, max);
+        double hi = Math.Max(min, max);
+        return double.IsNaN(value) ? lo : Math.Clamp(value, lo, hi);
     }
-
-    private double ToFraction(double value)
-    {
-        double span = RangeMax - RangeMin;
-        return span <= 0 ? 0.0 : Math.Clamp((Coerce(value) - RangeMin) / span, 0.0, 1.0);
-    }
-
-    private double FromFraction(double fraction) => RangeMin + Math.Clamp(fraction, 0.0, 1.0) * (RangeMax - RangeMin);
 
     private static void OnValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -266,182 +391,37 @@ public sealed partial class LiquidGlassSlider : UserControl
             }
         }
         double old = (double)e.OldValue;
+        if (!slider._fromCore && !slider._core.Value.Equals(coerced))
+        {
+            slider._pushing = true;
+            try
+            {
+                slider._core.Value = coerced;
+            }
+            finally
+            {
+                slider._pushing = false;
+            }
+        }
         if (old.Equals(coerced)) return;
-        slider.UpdateLayoutVisuals();
-        slider.RaiseAutomationValueChanged(old, coerced);
-        slider.ValueChanged?.Invoke(slider, new SliderValueChangedEventArgs(old, coerced, slider._userInput));
+        slider.ValueChanged?.Invoke(slider, new SliderValueChangedEventArgs(old, coerced, slider._fromCore));
     }
 
-    private static void OnRangeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    private void OnCoreValueChanged(object? sender, M3ValueChangedEventArgs e)
     {
-        var slider = (LiquidGlassSlider)d;
-        double coerced = slider.Coerce(slider.Value);
-        if (!coerced.Equals(slider.Value)) slider.Value = coerced;
-        slider.UpdateLayoutVisuals();
-    }
-
-    private static void OnLayoutInputChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-        => ((LiquidGlassSlider)d).UpdateLayoutVisuals();
-
-    private static void OnAppearanceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-        => ((LiquidGlassSlider)d).UpdateAppearance();
-
-    /// <summary>Sets <see cref="Value"/> as user input (raises <see cref="ValueChanged"/> with IsUserInput = true).</summary>
-    private void SetUserValue(double value)
-    {
-        _userInput = true;
+        if (_pushing || !ReferenceEquals(sender, _core)) return;
+        _fromCore = true;
         try
         {
-            Value = Coerce(value);
+            Value = e.NewValue;
         }
         finally
         {
-            _userInput = false;
+            _fromCore = false;
         }
     }
 
-    // ------------------------------------------------------------------ layout
-
-    private void UpdateLayoutVisuals()
-    {
-        double width = Root.ActualWidth;
-        double height = Root.ActualHeight;
-        if (width <= 0 || height <= 0) return;
-
-        bool horizontal = Orientation == Orientation.Horizontal;
-        double thickness = Math.Max(1.0, TrackThickness);
-        double length = Math.Max(0.0, (horizontal ? width : height) - ThumbSize);
-        var radius = new CornerRadius(thickness / 2.0);
-        Track.CornerRadius = radius;
-        Fill.CornerRadius = radius;
-
-        double valueFraction = ToFraction(Value);
-        double originFraction = double.IsNaN(FillOrigin) ? 0.0 : ToFraction(FillOrigin);
-        double start = Math.Min(valueFraction, originFraction) * length;
-        double extent = Math.Abs(valueFraction - originFraction) * length;
-        double tickFraction = double.IsNaN(FillOrigin) ? 0.5 : originFraction;
-
-        if (horizontal)
-        {
-            Track.HorizontalAlignment = HorizontalAlignment.Stretch;
-            Track.VerticalAlignment = VerticalAlignment.Center;
-            Track.Width = double.NaN;
-            Track.Height = thickness;
-            Track.Margin = new Thickness(ThumbRadius, 0, ThumbRadius, 0);
-
-            Fill.HorizontalAlignment = HorizontalAlignment.Left;
-            Fill.VerticalAlignment = VerticalAlignment.Center;
-            Fill.Height = thickness;
-            Fill.Width = extent;
-            Fill.Margin = new Thickness(ThumbRadius + start, 0, 0, 0);
-            Fill.Visibility = extent > 0.5 ? Visibility.Visible : Visibility.Collapsed;
-
-            CenterTick.HorizontalAlignment = HorizontalAlignment.Left;
-            CenterTick.VerticalAlignment = VerticalAlignment.Center;
-            CenterTick.Width = 1;
-            CenterTick.Height = thickness + 6;
-            CenterTick.Margin = new Thickness(ThumbRadius + tickFraction * length - 0.5, 0, 0, 0);
-
-            Thumb.HorizontalAlignment = HorizontalAlignment.Left;
-            Thumb.VerticalAlignment = VerticalAlignment.Center;
-            ThumbTranslate.X = valueFraction * length;
-            ThumbTranslate.Y = 0;
-        }
-        else
-        {
-            Track.HorizontalAlignment = HorizontalAlignment.Center;
-            Track.VerticalAlignment = VerticalAlignment.Stretch;
-            Track.Width = thickness;
-            Track.Height = double.NaN;
-            Track.Margin = new Thickness(0, ThumbRadius, 0, ThumbRadius);
-
-            Fill.HorizontalAlignment = HorizontalAlignment.Center;
-            Fill.VerticalAlignment = VerticalAlignment.Bottom;
-            Fill.Width = thickness;
-            Fill.Height = extent;
-            Fill.Margin = new Thickness(0, 0, 0, ThumbRadius + start);
-            Fill.Visibility = extent > 0.5 ? Visibility.Visible : Visibility.Collapsed;
-
-            CenterTick.HorizontalAlignment = HorizontalAlignment.Center;
-            CenterTick.VerticalAlignment = VerticalAlignment.Bottom;
-            CenterTick.Width = thickness + 6;
-            CenterTick.Height = 1;
-            CenterTick.Margin = new Thickness(0, 0, 0, ThumbRadius + tickFraction * length - 0.5);
-
-            Thumb.HorizontalAlignment = HorizontalAlignment.Center;
-            Thumb.VerticalAlignment = VerticalAlignment.Bottom;
-            ThumbTranslate.X = 0;
-            ThumbTranslate.Y = -valueFraction * length;
-        }
-
-        CenterTick.Visibility = ShowCenterTick ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void UpdateAppearance()
-    {
-        Fill.Background = IsMuted
-            ? ThemeBrushes.Get(this, "FineTuneSliderMutedFillBrush")
-            : ThemeBrushes.Get(this, "FineTuneAccentBrush");
-        bool showThumb = AlwaysShowThumb || _pointerOver || IsDragging || (_hasFocus && FocusState == FocusState.Keyboard);
-        Thumb.Opacity = IsEnabled && showThumb ? 1.0 : 0.0;
-    }
-
-    // ------------------------------------------------------------------ pointer
-
-    private void OnRootPointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        _pointerOver = true;
-        UpdateAppearance();
-    }
-
-    private void OnRootPointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        _pointerOver = false;
-        UpdateAppearance();
-    }
-
-    private void OnRootPointerPressed(object sender, PointerRoutedEventArgs e)
-    {
-        if (!IsEnabled) return;
-        var point = e.GetCurrentPoint(Root);
-        if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse && !point.Properties.IsLeftButtonPressed) return;
-        if (!Root.CapturePointer(e.Pointer)) return;
-        _capturedPointerId = e.Pointer.PointerId;
-        if (IsTabStop) Focus(FocusState.Pointer);
-        BeginDrag();
-        SetUserValue(ValueAt(point.Position));
-        e.Handled = true;
-    }
-
-    private void OnRootPointerMoved(object sender, PointerRoutedEventArgs e)
-    {
-        if (_capturedPointerId != e.Pointer.PointerId) return;
-        SetUserValue(ValueAt(e.GetCurrentPoint(Root).Position));
-        e.Handled = true;
-    }
-
-    private void OnRootPointerReleased(object sender, PointerRoutedEventArgs e)
-    {
-        if (_capturedPointerId != e.Pointer.PointerId) return;
-        SetUserValue(ValueAt(e.GetCurrentPoint(Root).Position));
-        Root.ReleasePointerCapture(e.Pointer);
-        EndDrag();
-        e.Handled = true;
-    }
-
-    private void OnRootPointerCanceled(object sender, PointerRoutedEventArgs e)
-    {
-        if (_capturedPointerId != e.Pointer.PointerId) return;
-        EndDrag();
-    }
-
-    private void OnRootPointerCaptureLost(object sender, PointerRoutedEventArgs e)
-    {
-        if (_capturedPointerId != e.Pointer.PointerId) return;
-        EndDrag();
-    }
-
-    private void BeginDrag()
+    private void OnCoreDragStarted(object? sender, EventArgs e)
     {
         if (IsDragging) return;
         IsDragging = true;
@@ -450,9 +430,8 @@ public sealed partial class LiquidGlassSlider : UserControl
         if (command?.CanExecute(null) == true) command.Execute(null);
     }
 
-    private void EndDrag()
+    private void OnCoreDragCompleted(object? sender, EventArgs e)
     {
-        _capturedPointerId = null;
         if (!IsDragging) return;
         IsDragging = false;
         DragCompleted?.Invoke(this, EventArgs.Empty);
@@ -460,133 +439,59 @@ public sealed partial class LiquidGlassSlider : UserControl
         if (command?.CanExecute(null) == true) command.Execute(null);
     }
 
-    private double ValueAt(Windows.Foundation.Point position)
-    {
-        bool horizontal = Orientation == Orientation.Horizontal;
-        double size = horizontal ? Root.ActualWidth : Root.ActualHeight;
-        double length = size - ThumbSize;
-        if (length <= 0) return Value;
-        double fraction = horizontal
-            ? (position.X - ThumbRadius) / length
-            : (size - position.Y - ThumbRadius) / length;
-        return FromFraction(fraction);
-    }
-
-    private void OnRootPointerWheelChanged(object sender, PointerRoutedEventArgs e)
-    {
-        if (!IsEnabled) return;
-        var props = e.GetCurrentPoint(Root).Properties;
-        double notches = props.MouseWheelDelta / DesignTokens.WheelDeltaPerNotch + _wheelRemainder;
-        // Precision touchpads deliver fractional notches: accumulate so slow scrolling still moves in whole steps.
-        double whole = Math.Truncate(notches);
-        _wheelRemainder = notches - whole;
-        if (whole == 0)
-        {
-            e.Handled = true;
-            return;
-        }
-        bool shift = (e.KeyModifiers & VirtualKeyModifiers.Shift) != 0;
-        double step = Math.Abs(WheelStep) * (shift ? DesignTokens.LargeStepMultiplier : 1.0);
-        SetUserValue(Value + whole * step);
-        e.Handled = true;
-    }
-
-    private void OnRootDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    private void OnCoreDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
         if (!IsEnabled || double.IsNaN(ResetValue)) return;
-        SetUserValue(ResetValue);
+        _core.Value = _core.Coerce(ResetValue);
         e.Handled = true;
     }
 
-    // ------------------------------------------------------------------ keyboard (only when IsTabStop)
-
-    protected override void OnKeyDown(KeyRoutedEventArgs e)
+    /// <summary>M3 slider core with the popup's wheel (Shift ×2, continuous touchpad) and Shift+arrow behaviour.</summary>
+    private sealed partial class Core : M3SliderBase
     {
-        if (!IsTabStop || !IsEnabled)
+        private readonly LiquidGlassSlider _owner;
+
+        public Core(bool vertical, LiquidGlassSlider owner)
+            : base(vertical)
         {
-            base.OnKeyDown(e);
-            return;
+            _owner = owner;
         }
-        bool shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
-        double step = Math.Abs(KeyboardStep) * (shift ? DesignTokens.LargeStepMultiplier : 1.0);
-        switch (e.Key)
+
+        protected override void OnPointerWheelChanged(PointerRoutedEventArgs e)
         {
-            case VirtualKey.Right:
-            case VirtualKey.Up:
-                SetUserValue(Value + step);
-                e.Handled = true;
-                break;
-            case VirtualKey.Left:
-            case VirtualKey.Down:
-                SetUserValue(Value - step);
-                e.Handled = true;
-                break;
-            case VirtualKey.Home:
-                SetUserValue(RangeMin);
-                e.Handled = true;
-                break;
-            case VirtualKey.End:
-                SetUserValue(RangeMax);
-                e.Handled = true;
-                break;
-            default:
+            if (!IsEnabled || e.Handled) return;
+            var props = e.GetCurrentPoint(this).Properties;
+            int delta = props.MouseWheelDelta;
+            if (delta == 0) return;
+            // Mouse notch = ±1 step; precision touchpads report fractions of a notch and move proportionally.
+            double notches = delta / DesignTokens.WheelDeltaPerNotch;
+            if (props.IsHorizontalMouseWheel && !IsVertical && FlowDirection == FlowDirection.RightToLeft) notches = -notches;
+            bool shift = (e.KeyModifiers & VirtualKeyModifiers.Shift) != 0;
+            double step = Math.Abs(_owner.WheelStep) * (shift ? DesignTokens.LargeStepMultiplier : 1.0);
+            if (step <= 0) return;
+            Value = Coerce(Value + notches * step);
+            e.Handled = true;
+        }
+
+        protected override void OnKeyDown(KeyRoutedEventArgs e)
+        {
+            bool arrow = e.Key is VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down;
+            bool shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
+            if (!arrow || !shift)
+            {
                 base.OnKeyDown(e);
-                break;
+                return;
+            }
+            double small = SmallChange;
+            SmallChange = small * DesignTokens.LargeStepMultiplier;
+            try
+            {
+                base.OnKeyDown(e);
+            }
+            finally
+            {
+                SmallChange = small;
+            }
         }
     }
-
-    // ------------------------------------------------------------------ automation
-
-    protected override AutomationPeer OnCreateAutomationPeer() => new LiquidGlassSliderAutomationPeer(this);
-
-    private void RaiseAutomationValueChanged(double oldValue, double newValue)
-    {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        if (FrameworkElementAutomationPeer.FromElement(this) is AutomationPeer peer)
-        {
-            peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.ValueProperty, oldValue, newValue);
-        }
-    }
-
-    internal void SetValueFromAutomation(double value) => SetUserValue(value);
-
-    internal double AutomationMinimum => RangeMin;
-
-    internal double AutomationMaximum => RangeMax;
-}
-
-/// <summary>Exposes <see cref="LiquidGlassSlider"/> as a UIA Slider with the RangeValue pattern.</summary>
-public sealed partial class LiquidGlassSliderAutomationPeer : FrameworkElementAutomationPeer, IRangeValueProvider
-{
-    public LiquidGlassSliderAutomationPeer(LiquidGlassSlider owner)
-        : base(owner)
-    {
-    }
-
-    private LiquidGlassSlider Slider => (LiquidGlassSlider)Owner;
-
-    public bool IsReadOnly => !Slider.IsEnabled;
-
-    public double LargeChange => Math.Abs(Slider.KeyboardStep) * DesignTokens.LargeStepMultiplier;
-
-    public double Maximum => Slider.AutomationMaximum;
-
-    public double Minimum => Slider.AutomationMinimum;
-
-    public double SmallChange => Math.Abs(Slider.KeyboardStep);
-
-    public double Value => Slider.Value;
-
-    public void SetValue(double value)
-    {
-        if (IsReadOnly) throw new InvalidOperationException("The slider is disabled.");
-        Slider.SetValueFromAutomation(value);
-    }
-
-    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Slider;
-
-    protected override string GetClassNameCore() => nameof(LiquidGlassSlider);
-
-    protected override object? GetPatternCore(PatternInterface patternInterface)
-        => patternInterface == PatternInterface.RangeValue ? this : base.GetPatternCore(patternInterface);
 }

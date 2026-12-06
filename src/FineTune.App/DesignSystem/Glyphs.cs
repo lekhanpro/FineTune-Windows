@@ -6,8 +6,10 @@ using FineTune.Models;
 namespace FineTune.DesignSystem;
 
 /// <summary>
-/// Segoe Fluent Icons code points used by the popup (Windows equivalents of FineTune's SF Symbols), plus the
-/// device icon gallery used by <c>DeviceIconPicker</c> (values persisted in <c>deviceIconOverrides</c>).
+/// Legacy Segoe Fluent Icons code points. Since the Material 3 Expressive redesign the popup uses
+/// <see cref="M3Glyphs"/> / <see cref="DeviceIconCatalog"/>; this class stays for the GDI tray-icon renderer
+/// (<c>TrayIconCoordinator</c>, which draws with the Segoe icon font) and the HUD view model. Catalog keys written by
+/// the new icon picker resolve to their closest Segoe glyph through <see cref="GlyphForIconKey"/>.
 /// </summary>
 public static class Glyphs
 {
@@ -112,6 +114,8 @@ public static class Glyphs
         {
             if (string.Equals(choice.Key, key, StringComparison.OrdinalIgnoreCase)) return choice.Glyph;
         }
+        // Material catalog keys (popup icon picker) map to their closest Segoe glyph for the GDI tray icon.
+        if (DeviceIconCatalog.Find(key) is { } entry) return entry.SegoeGlyph;
         // A raw single-character glyph stored by an older build is accepted as-is.
         return key.Length == 1 && key[0] >= '' && key[0] <= '' ? key : null;
     }
