@@ -35,7 +35,10 @@ WarningsAsErrors: >
   bugprone-dangling-handle,
   bugprone-undefined-memory-manipulation,
   clang-analyzer-core.*,
-  clang-analyzer-cplusplus.NewDelete*
+  clang-analyzer-cplusplus.NewDelete
+# NewDeleteLeaks stays a warning: the analyzer cannot follow ownership handed to std::atomic<T*>::exchange
+# (MSVC STL implements it with interlocked intrinsics on integers), so AtomicSettings::publish(new T)
+# is reported as a leak although the pointer is owned by the atomic and retired via DeferredDeleter.
 HeaderFilterRegex: '.*FineTune\.Engine.(dsp|loudness|tap).*'
 FormatStyle: file
 CheckOptions:

@@ -8,6 +8,10 @@ the section for the tagged version as the installer's release notes.
 
 ## [Unreleased]
 
+## [2026.12.6] - 2026-12-06
+
+First public release of FineTune for Windows.
+
 ### Added
 
 - **Material 3 Expressive design system** (`FineTune.Material`): own control library (`M3Slider`,
@@ -62,7 +66,7 @@ the section for the tagged version as the installer's release notes.
 - Installer technology: Velopack replaces the earlier Inno Setup script, adding automatic
   updates and per-architecture packages.
 
-## [1.0.0] - planned
+**Initial Windows port (also part of this release):**
 
 First public release of the Windows port of [FineTune](https://github.com/ronitsingh10/FineTune).
 
@@ -87,5 +91,5 @@ First public release of the Windows port of [FineTune](https://github.com/ronits
   popup sizes and tray icon styles.
 - x64 and arm64 builds; installer, winget and Scoop distribution; automatic updates.
 
-[Unreleased]: https://github.com/lekhanpro/FineTune-Windows/commits/main
-[1.0.0]: https://github.com/lekhanpro/FineTune-Windows/releases/tag/v1.0.0
+[Unreleased]: https://github.com/lekhanpro/FineTune-Windows/compare/v2026.12.6...HEAD
+[2026.12.6]: https://github.com/lekhanpro/FineTune-Windows/releases/tag/v2026.12.6
