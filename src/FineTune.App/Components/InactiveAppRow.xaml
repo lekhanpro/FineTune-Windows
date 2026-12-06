@@ -72,6 +72,7 @@
                         Style="{StaticResource M3BodyMedium}"
                         Foreground="{ThemeResource M3OnSurface}"
                         TextWrapping="NoWrap"
+                        TextTrimming="CharacterEllipsis"
                         MaxLines="1"
                         Text="{x:Bind ViewModel.DisplayName, Mode=OneWay}" />
                     <StackPanel Orientation="Horizontal" Spacing="6">

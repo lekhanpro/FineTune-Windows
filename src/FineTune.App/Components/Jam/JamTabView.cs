@@ -205,6 +205,8 @@ public sealed partial class JamTabView : UserControl
         };
         Unloaded += (_, _) =>
         {
+            // Reparenting can raise a late Unloaded after the new Loaded: stay attached while still in the tree.
+            if (IsLoaded) return;
             if (_themeHooked)
             {
                 ThemeService.Current.ThemeChanged -= OnThemeChanged;
@@ -479,11 +481,18 @@ internal static class JamUi
         valueText.VerticalAlignment = VerticalAlignment.Center;
         valueText.HorizontalAlignment = HorizontalAlignment.Right;
         AutomationProperties.SetAccessibilityView(valueText, AccessibilityView.Raw);
-        var grid = new Grid { ColumnSpacing = 8, MinHeight = 24 };
+        // No ColumnSpacing: WinUI applies it around the empty leading column too, which indented every label by 8 DIP
+        // relative to the card's other rows. The gaps are margins instead (leading -> label 8, label -> value 8).
+        var grid = new Grid { MinHeight = 24 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        if (leading is not null) grid.Children.Add(leading);
+        valueText.Margin = new Thickness(8, 0, 0, 0);
+        if (leading is FrameworkElement leadingElement)
+        {
+            leadingElement.Margin = new Thickness(0, 0, 8, 0);
+            grid.Children.Add(leadingElement);
+        }
         Grid.SetColumn(labelText, 1);
         grid.Children.Add(labelText);
         Grid.SetColumn(valueText, 2);

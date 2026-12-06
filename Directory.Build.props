@@ -49,4 +49,12 @@
     <!-- CS1591: missing XML doc comments; NU1603: approximate package match. -->
     <NoWarn>$(NoWarn);CS1591;NU1603</NoWarn>
   </PropertyGroup>
+
+  <!-- Optional out-of-tree build outputs: set the FINETUNE_ARTIFACTS_ROOT environment variable
+       (e.g. D:\FineTune-cache\build) to keep bin/obj off a nearly-full system drive.
+       Unset = default in-tree bin/obj. -->
+  <PropertyGroup Condition="'$(FINETUNE_ARTIFACTS_ROOT)' != '' And '$(MSBuildProjectExtension)' == '.csproj'">
+    <BaseIntermediateOutputPath>$([MSBuild]::EnsureTrailingSlash('$(FINETUNE_ARTIFACTS_ROOT)'))obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$([MSBuild]::EnsureTrailingSlash('$(FINETUNE_ARTIFACTS_ROOT)'))bin\$(MSBuildProjectName)\</BaseOutputPath>
+  </PropertyGroup>
 </Project>

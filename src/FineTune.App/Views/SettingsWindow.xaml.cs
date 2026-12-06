@@ -60,6 +60,9 @@ public sealed partial class SettingsWindow : Window, ICaptureTarget
     {
         ViewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
         InitializeComponent();
+        // Window x:Bind only initializes on Activated: the screenshot mode never activates the window, which left
+        // every {x:Bind} on the pages unset (empty About/version text, all update buttons visible, no Jam values).
+        Bindings.Initialize();
         _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
 
         _pages = new Dictionary<string, FrameworkElement>(StringComparer.OrdinalIgnoreCase)

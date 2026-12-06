@@ -260,7 +260,8 @@ public sealed partial class TunerCard : UserControl
         Content = _card;
 
         Loaded += (_, _) => Attach();
-        Unloaded += (_, _) => Detach();
+        // Reparenting (JamTabView switching one/two columns) can raise a late Unloaded after the new Loaded.
+        Unloaded += (_, _) => { if (!IsLoaded) Detach(); };
         DataContextChanged += (_, _) => Resolve();
         ActualThemeChanged += (_, _) => ApplyBrushes();
         ApplyBrushes();

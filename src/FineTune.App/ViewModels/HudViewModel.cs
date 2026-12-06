@@ -2,8 +2,8 @@
 // Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh.
 
 using System.ComponentModel;
-using CommunityToolkit.Mvvm.ComponentModel;
 using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
 using FineTune.DesignSystem;
 using FineTune.Material;
 using FineTune.Models;

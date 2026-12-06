@@ -38,10 +38,10 @@
                     Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.IsNormalMode), Mode=OneWay, FallbackValue=Visible}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" MinWidth="48" />
+                        <ColumnDefinition Width="3*" MinWidth="48" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" MinWidth="80" />
+                        <ColumnDefinition Width="2*" MinWidth="80" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
@@ -56,12 +56,14 @@
                             x:Name="NameText"
                             Style="{StaticResource M3BodyMedium}"
                             TextWrapping="NoWrap"
+                            TextTrimming="CharacterEllipsis"
                             MaxLines="1"
                             Text="{x:Bind ViewModel.Name, Mode=OneWay}" />
                         <TextBlock
                             x:Name="SubtitleText"
                             Style="{StaticResource M3LabelSmall}"
                             TextWrapping="NoWrap"
+                            TextTrimming="CharacterEllipsis"
                             MaxLines="1"
                             Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}"
                             Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.HasSubtitle), Mode=OneWay, FallbackValue=Collapsed}" />

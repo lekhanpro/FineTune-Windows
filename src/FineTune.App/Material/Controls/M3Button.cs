@@ -57,7 +57,7 @@ public abstract partial class M3ButtonBase : M3ControlBase
 
     protected M3ButtonBase()
     {
-        Unloaded += (_, _) => Unsubscribe();
+        Unloaded += (_, _) => { if (!IsLoaded) Unsubscribe(); }; // late Unloaded after a reparent: still live
         Loaded += (_, _) =>
         {
             if (Command is not null && _subscribedCommand is null) Subscribe(Command);
@@ -254,7 +254,7 @@ public sealed partial class M3Button : M3ButtonBase
 
     private readonly Border _container;
     private readonly Border _stateLayer;
-    private readonly StackPanel _content;
+    private readonly Grid _content;
     private readonly MaterialIcon _icon;
     private readonly TextBlock _text;
     private readonly M3SpringValue _radius;
@@ -266,9 +266,14 @@ public sealed partial class M3Button : M3ButtonBase
         _icon = new MaterialIcon { Size = 20, VerticalAlignment = VerticalAlignment.Center };
         _text = M3Typography.Create(M3TypeRole.LabelLarge);
         _text.VerticalAlignment = VerticalAlignment.Center;
-        _text.TextTrimming = TextTrimming.None;
-        _content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        _text.TextTrimming = TextTrimming.CharacterEllipsis;
+        // Icon (Auto) + label (Star): a label wider than the button (MaxWidth, long device names) ends in an ellipsis
+        // instead of the centred row being clipped on both sides (icon and the start of the text cut off).
+        _content = new Grid { ColumnSpacing = 8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        _content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _content.Children.Add(_icon);
+        Grid.SetColumn(_text, 1);
         _content.Children.Add(_text);
         _stateLayer = new Border { IsHitTestVisible = false };
         var layers = new Grid();
@@ -335,6 +340,8 @@ public sealed partial class M3Button : M3ButtonBase
         _icon.Glyph = Glyph ?? string.Empty;
         _icon.Size = Size == M3ButtonSize.Medium ? 24 : 20;
         _icon.Visibility = string.IsNullOrEmpty(Glyph) ? Visibility.Collapsed : Visibility.Visible;
+        _content.ColumnSpacing = _icon.Visibility == Visibility.Visible && _text.Visibility == Visibility.Visible ? 8 : 0;
+        _text.TextTrimming = TextTrimming.CharacterEllipsis;
         _radius.Snap(TargetRadius);
     }
 

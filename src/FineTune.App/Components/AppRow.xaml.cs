@@ -59,7 +59,7 @@ public sealed partial class AppRow : UserControl
         nameof(ViewModel), typeof(AppRowViewModel), typeof(AppRow), new PropertyMetadata(null, OnViewModelChanged));
 
     /// <summary>Volume slider width of app rows (narrower than device rows: app rows carry four more controls).</summary>
-    public const double SliderWidth = 104;
+    public const double SliderWidth = 88;
 
     /// <summary>Overflow button tooltip / Narrator name.</summary>
     public const string OverflowLabel = "More options";

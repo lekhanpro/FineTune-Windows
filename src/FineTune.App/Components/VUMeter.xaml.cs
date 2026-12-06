@@ -180,7 +180,11 @@ public sealed partial class VUMeter : UserControl
     private void ResolveBrushes()
     {
         var theme = ThemeService.Current;
-        _unlitBrush = theme.GetBrush("M3VuUnlit", this);
+        // M3VuUnlit (surfaceContainerHighest) nearly vanished on the popup surface and on hovered row cards: idle
+        // meters read as empty. outlineVariant stays visible in light and dark (same fix as JamLevelMeter).
+        _unlitBrush = theme.IsHighContrast
+            ? theme.GetBrush("M3VuUnlit", this)
+            : theme.GetBrush(MaterialColorRole.OutlineVariant, this);
         _bandBrushes[(int)VUSegmentColor.Green] = theme.GetBrush("M3VuGreen", this);
         _bandBrushes[(int)VUSegmentColor.Yellow] = theme.GetBrush("M3VuYellow", this);
         _bandBrushes[(int)VUSegmentColor.Orange] = theme.GetBrush("M3VuOrange", this);

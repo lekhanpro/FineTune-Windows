@@ -758,8 +758,8 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource M3TitleSmall}" Foreground="{ThemeResource M3Primary}" Text="{x:Bind ViewModel.ScenesCountText, Mode=OneWay}" />
-                            <TextBlock Grid.Column="1" Style="{StaticResource M3BodySmall}" Foreground="{ThemeResource M3OnSurfaceVariant}" Text="{x:Bind ViewModel.ActiveSceneText, Mode=OneWay}" />
+                            <TextBlock VerticalAlignment="Center" Style="{StaticResource M3TitleSmall}" Foreground="{ThemeResource M3Primary}" Text="{x:Bind ViewModel.ScenesCountText, Mode=OneWay}" />
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource M3LabelMedium}" Foreground="{ThemeResource M3OnSurfaceVariant}" Text="{x:Bind ViewModel.ActiveSceneText, Mode=OneWay}" />
                         </Grid>
 
                         <!-- Empty state -->
@@ -1053,7 +1053,7 @@
                                 <m3:MaterialIcon Glyph="&#xE88E;" Size="20" Fill="True" Foreground="{ThemeResource M3OnSecondaryContainer}" VerticalAlignment="Top" Margin="0,2,0,0" />
                                 <StackPanel Grid.Column="1">
                                     <TextBlock Style="{StaticResource M3TitleSmall}" Foreground="{ThemeResource M3OnSecondaryContainer}" Text="Manual updates" />
-                                    <TextBlock Style="{StaticResource M3BodySmall}" Foreground="{ThemeResource M3OnSecondaryContainer}" TextWrapping="Wrap" Text="This copy of FineTune was not installed with the FineTune installer, so it cannot update itself. Download new versions from GitHub Releases." />
+                                    <TextBlock Margin="0,2,0,0" Style="{StaticResource M3BodyMedium}" Foreground="{ThemeResource M3OnSecondaryContainer}" TextWrapping="Wrap" Text="This copy of FineTune was not installed with the FineTune installer, so it cannot update itself. Download new versions from GitHub Releases." />
                                 </StackPanel>
                                 <m3:M3Button Grid.Column="2" VerticalAlignment="Center" Variant="Text" Glyph="&#xE89E;" Text="Open Releases" Click="OnOpenReleasesClick" />
                             </Grid>
@@ -1140,7 +1140,7 @@
                     <StackPanel x:Name="AboutContent" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
                         <Image x:Name="AboutIcon" Width="96" Height="96" HorizontalAlignment="Center" AutomationProperties.Name="FineTune icon" />
                         <TextBlock Margin="0,12,0,0" HorizontalAlignment="Center" Style="{StaticResource M3HeadlineSmall}" Foreground="{ThemeResource M3OnSurface}" Text="{x:Bind ViewModel.AppName}" />
-                        <TextBlock HorizontalAlignment="Center" IsTextSelectionEnabled="True" FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="{ThemeResource M3OnSurfaceVariant}" Typography.NumeralAlignment="Tabular" Text="{x:Bind ViewModel.VersionText, Mode=OneWay}" />
+                        <TextBlock HorizontalAlignment="Center" IsTextSelectionEnabled="True" Style="{StaticResource M3BodyMedium}" Foreground="{ThemeResource M3OnSurfaceVariant}" Typography.NumeralAlignment="Tabular" Text="{x:Bind ViewModel.VersionText, Mode=OneWay}" />
                         <TextBlock HorizontalAlignment="Center" IsTextSelectionEnabled="True" Style="{StaticResource M3BodySmall}" Foreground="{ThemeResource M3OnSurfaceVariant}" Text="{x:Bind ViewModel.BuildText, Mode=OneWay}" />
 
                         <StackPanel Margin="0,20,0,0" HorizontalAlignment="Center" Orientation="Horizontal" Spacing="8">
@@ -1151,9 +1151,9 @@
                     </StackPanel>
 
                     <StackPanel Grid.Row="1" HorizontalAlignment="Center" Spacing="4">
-                        <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="4">
+                        <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="0">
                             <m3:M3Button Variant="Text" Size="ExtraSmall" Text="GPL-3.0" ToolTipService.ToolTip="https://github.com/ronitsingh10/FineTune/blob/main/LICENSE" AutomationProperties.Name="GPL-3.0 licence" Click="OnLicenseClick" />
-                            <TextBlock VerticalAlignment="Center" Style="{StaticResource M3BodySmall}" Foreground="{ThemeResource M3OnSurfaceVariant}" Text="·" AutomationProperties.AccessibilityView="Raw" />
+                            <TextBlock VerticalAlignment="Center" Style="{StaticResource M3BodySmall}" Foreground="{ThemeResource M3OnSurfaceVariant}" Margin="0,0,6,0" Text="·" AutomationProperties.AccessibilityView="Raw" />
                             <TextBlock x:Name="CopyrightLabel" VerticalAlignment="Center" Style="{StaticResource M3BodySmall}" Foreground="{ThemeResource M3OnSurfaceVariant}" />
                         </StackPanel>
                         <TextBlock MaxWidth="460" HorizontalAlignment="Center" Style="{StaticResource M3BodySmall}" Foreground="{ThemeResource M3OnSurfaceVariant}" Text="{x:Bind ViewModel.PortAttribution}" TextAlignment="Center" TextWrapping="Wrap" />

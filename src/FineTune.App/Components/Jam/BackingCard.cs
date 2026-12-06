@@ -201,6 +201,8 @@ public sealed partial class BackingCard : UserControl
         };
         Unloaded += (_, _) =>
         {
+            // Reparenting can raise a late Unloaded after the new Loaded: stay attached while still in the tree.
+            if (IsLoaded) return;
             if (_themeHooked)
             {
                 ThemeService.Current.ThemeChanged -= OnThemeChanged;

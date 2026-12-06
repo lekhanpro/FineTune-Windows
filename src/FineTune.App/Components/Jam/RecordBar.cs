@@ -181,7 +181,8 @@ public sealed partial class RecordBar : UserControl
         ApplyLayout(wide: false);
         SizeChanged += (_, e) => ApplyLayout(e.NewSize.Width >= WideLayoutMinWidth);
         Loaded += (_, _) => Attach();
-        Unloaded += (_, _) => Detach();
+        // Reparenting (JamTabView switching one/two columns) can raise a late Unloaded after the new Loaded.
+        Unloaded += (_, _) => { if (!IsLoaded) Detach(); };
         DataContextChanged += (_, _) => Resolve();
         ActualThemeChanged += (_, _) => ApplyBrushes();
         ApplyBrushes();

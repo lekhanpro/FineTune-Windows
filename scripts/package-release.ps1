@@ -30,7 +30,7 @@
     Prerequisites: .NET 8 SDK; for the engine build, CMake 3.28+, Ninja (optional) and an MSVC
     developer environment for the target architecture (Developer PowerShell for VS 2022 with
     -Arch amd64 for x64 or -Arch arm64 / -HostArch amd64 for arm64). vpk is installed on demand
-    into .tools/vpk as a local .NET tool, pinned to the Velopack package version the app uses.
+    into <tools>/vpk (FINETUNE_TOOLS_DIR, default D:\FineTune-cache\tools, else .tools) as a local .NET tool, pinned to the Velopack package version the app uses.
 
 .PARAMETER Version
     Semantic version (x.y.z or x.y.z-suffix). Default: FineTuneVersion from Directory.Build.props.
@@ -278,8 +278,18 @@ function Get-VelopackPackageVersion {
     return $null
 }
 
+function Get-FineTuneToolsRoot {
+    # Local toolchain root (dotnet, vpk). Override with FINETUNE_TOOLS_DIR; the documented
+    # local default is D:\FineTune-cache\tools (docs/CONVENTIONS.md); falls back to <repo>/.tools.
+    if ($env:FINETUNE_TOOLS_DIR) { return $env:FINETUNE_TOOLS_DIR }
+    if ($env:FINETUNE_CACHE_DIR) { return (Join-Path $env:FINETUNE_CACHE_DIR 'tools') }
+    $documented = 'D:\FineTune-cache\tools'
+    if (Test-Path -LiteralPath $documented) { return $documented }
+    return (Join-Path $RepoRoot '.tools')
+}
+
 function Get-Vpk {
-    $toolDir = Join-Path $RepoRoot '.tools/vpk'
+    $toolDir = Join-Path (Get-FineTuneToolsRoot) 'vpk'
     $local = Join-Path $toolDir 'vpk.exe'
     $wanted = if ($VpkVersion) { $VpkVersion } else { Get-VelopackPackageVersion }
     if (Test-Path -LiteralPath $local) {
@@ -365,10 +375,12 @@ try {
     $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = '1'
     $env:DOTNET_NOLOGO = '1'
     if (-not $env:CI -and -not $env:NUGET_PACKAGES) {
-        # Local builds keep the NuGet cache inside the repository (see docs/CONVENTIONS.md).
-        $env:NUGET_PACKAGES = Join-Path $RepoRoot '.nuget'
+        # Local builds use the shared NuGet cache next to the toolchain (see docs/CONVENTIONS.md):
+        # FINETUNE_CACHE_DIR\nuget, else D:\FineTune-cache\nuget when present, else dotnet's default.
+        $cacheRoot = if ($env:FINETUNE_CACHE_DIR) { $env:FINETUNE_CACHE_DIR } elseif (Test-Path -LiteralPath 'D:\FineTune-cache') { 'D:\FineTune-cache' } else { $null }
+        if ($cacheRoot) { $env:NUGET_PACKAGES = Join-Path $cacheRoot 'nuget' }
     }
-    $localDotnet = Join-Path $RepoRoot '.tools/dotnet'
+    $localDotnet = Join-Path (Get-FineTuneToolsRoot) 'dotnet'
     if (-not (Get-Command dotnet -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath (Join-Path $localDotnet 'dotnet.exe'))) {
         $env:PATH = "$localDotnet;$env:PATH"
         $env:DOTNET_ROOT = $localDotnet

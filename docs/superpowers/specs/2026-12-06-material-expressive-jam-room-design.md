@@ -21,7 +21,7 @@ The user wants FineTune for Windows to keep **full UI/feature parity with macOS 
 
 ## Constraints
 - C: ~1.8 GB free. Only the build/test agents build FineTune.App (x64 Debug only), and delete bin/obj afterwards. Keep ≥ 800 MB free.
-- Toolchains: `.tools\dotnet` (.NET 8), `.tools\llvm-mingw` (clang 23, C++20 syntax/link checks), `C:\MinGW` g++ 6.3 for portable DSP tests. NuGet cache `.nuget`.
+- Toolchains: `D:\FineTune-cache\tools\dotnet` (.NET 8), `D:\FineTune-cache\tools\llvm-mingw` (clang 23, C++20 syntax/link checks), `C:\MinGW` g++ 6.3 for portable DSP tests. NuGet cache `D:\FineTune-cache\nuget` (see docs/CONVENTIONS.md).
 - Licences: everything GPL-3.0-compatible; record new assets/ports in THIRD_PARTY_NOTICES.md.
 
 ## Approaches considered

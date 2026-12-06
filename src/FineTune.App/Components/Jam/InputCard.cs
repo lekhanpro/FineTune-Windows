@@ -142,7 +142,8 @@ public sealed partial class InputCard : UserControl
         _devicePicker = new JamPickerButton { Caption = "Input device", Glyph = MaterialSymbols.Mic };
         _devicePicker.ChoiceSelected += (_, e) => _bound?.SelectInputDevice(e.Choice.Id);
         _formatText = M3Typography.Create(M3TypeRole.BodySmall, string.Empty, tabular: true);
-        _formatText.Margin = new Thickness(16, 0, 0, 0);
+        // Aligned under the picker's device name (picker padding 16 + icon 24 + column spacing 12 = 52 DIP).
+        _formatText.Margin = new Thickness(52, -4, 0, 0);
         AutomationProperties.SetAccessibilityView(_formatText, AccessibilityView.Raw);
 
         _channels = new M3SegmentedButtonGroup { SegmentHeight = 32, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -160,11 +161,11 @@ public sealed partial class InputCard : UserControl
         _channelLabel = M3Typography.Create(M3TypeRole.TitleSmall, "Channel");
         _channelLabel.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetAccessibilityView(_channelLabel, AccessibilityView.Raw);
-        var channelRow = new Grid { ColumnSpacing = 12 };
-        channelRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        channelRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        // Label above the group: four equal segments beside the label left ~60 DIP each in the single-column card,
+        // which clipped "Stereo" / "Mono" (seen in the Jam Room window screenshots).
+        _channelLabel.HorizontalAlignment = HorizontalAlignment.Left;
+        var channelRow = new StackPanel { Spacing = 8 };
         channelRow.Children.Add(_channelLabel);
-        Grid.SetColumn(_channels, 1);
         channelRow.Children.Add(_channels);
 
         // ---- live input meter
@@ -325,6 +326,8 @@ public sealed partial class InputCard : UserControl
         };
         Unloaded += (_, _) =>
         {
+            // Reparenting can raise a late Unloaded after the new Loaded: stay attached while still in the tree.
+            if (IsLoaded) return;
             if (_themeHooked)
             {
                 ThemeService.Current.ThemeChanged -= OnThemeChanged;

@@ -1,16 +1,18 @@
+## TOOLCHAIN LOCATION (2026-12-06, overrides all older paths)
+Toolchains moved to D: to save C: space: .NET 8 SDK `D:\FineTune-cache\tools\dotnet\dotnet.exe`, clang `D:\FineTune-cache\tools\llvm-mingw\bin`, NuGet cache `D:\FineTune-cache\nuget` (always set `NUGET_PACKAGES` to it). Old `C:\FineTune-Windows\.tools` / `.nuget` paths no longer exist. Set `FINETUNE_ARTIFACTS_ROOT=D:\FineTune-cache\build` to put every C# project's bin/obj there (see `Directory.Build.props`); `scripts/package-release.ps1` honours `FINETUNE_TOOLS_DIR` / `FINETUNE_CACHE_DIR` and defaults to `D:\FineTune-cache`. Keep >= 800 MB free on C: and >= 2 GB on D:.
 # FineTune for Windows — Shared Conventions (read before writing any file)
 
 Spec: `docs/MASTER_PROMPT.md` (authoritative). Native contract: `src/FineTune.Engine/include/FineTuneEngine.h` (do not change signatures; additive changes only, and document them here).
 
 ## DISK RULE (2026-12-06, overrides older numbers below)
-C: has ~1.8 GB free. Keep >= 800 MB free at all times (`df -h /c`). Never create throwaway check projects or scratch builds outside `build/`; never use a NuGet cache other than `C:FineTune-Windows.nuget` (always set `NUGET_PACKAGES`). Only agents explicitly assigned to build FineTune.App may do so (x64 Debug only), and they delete bin/obj afterwards. Any app launch must be self-contained and must not show windows on the user desktop (off-screen, never activated).
+C: has ~1.8 GB free. Keep >= 800 MB free at all times (`df -h /c`). Never create throwaway check projects or scratch builds outside `build/`; never use a NuGet cache other than `D:\FineTune-cache\nuget` (always set `NUGET_PACKAGES`). Only agents explicitly assigned to build FineTune.App may do so (x64 Debug only), and they delete bin/obj afterwards. Any app launch must be self-contained and must not show windows on the user desktop (off-screen, never activated).
 Current redesign spec: `docs/superpowers/specs/2026-12-06-material-expressive-jam-room-design.md`.
 
 ## Environment reality (updated)
 - Also read `docs/SPEC_V2_ADDENDUM.md` (supersedes where different).
-- C: has ~7.8 GB free; D: is full. Local tool installs are allowed ONLY into `C:\FineTune-Windows\.tools\` (gitignored), NuGet cache in `C:\FineTune-Windows\.nuget\` (set `NUGET_PACKAGES`), total tool footprint ≤ 3 GB. Always keep ≥ 4 GB free on C: (check with `df -h /c`).
-  - .NET 8 SDK: `.tools\dotnet\dotnet.exe` (installed via dotnet-install.ps1 `-Channel 8.0 -InstallDir`). Set `DOTNET_CLI_TELEMETRY_OPTOUT=1`, `DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1`.
-  - llvm-mingw (portable clang, C++20, mingw-w64 Windows SDK headers): `.tools\llvm-mingw\` — used for `-fsyntax-only` checks of Windows engine code (not shipping builds).
+- Toolchain paths: see TOOLCHAIN LOCATION at the top (D:\FineTune-cache). Total tool footprint <= 3 GB.
+  - .NET 8 SDK: `D:\FineTune-cache\tools\dotnet\dotnet.exe` (installed via dotnet-install.ps1 `-Channel 8.0 -InstallDir`). Set `DOTNET_CLI_TELEMETRY_OPTOUT=1`, `DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1`.
+  - llvm-mingw (portable clang, C++20, mingw-w64 Windows SDK headers): `D:\FineTune-cache\tools\llvm-mingw\` — used for `-fsyntax-only` checks of Windows engine code (not shipping builds).
 - No MSVC/WDK locally. Old MinGW g++ 6.3 at C:\MinGW (`-std=c++1z`, no `if constexpr`). CI (GitHub Actions) does the shipping build.
 - Portable DSP code (`dsp/`, `loudness/`, `tap/CrossfadeState.h`, `tap/OutputGate.h`, ring buffer) MUST compile with both MSVC C++20 and `g++ -std=c++1z` so it can be verified locally. Use `ft::kPi` from `dsp/MathConstants.h`.
 

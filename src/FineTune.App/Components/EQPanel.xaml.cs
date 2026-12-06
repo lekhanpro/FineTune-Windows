@@ -86,7 +86,7 @@ public sealed partial class EQPanel : UserControl
 
         BuildBandColumns();
         Loaded += OnLoaded;
-        Unloaded += (_, _) => Subscribe(null);
+        Unloaded += (_, _) => { if (!IsLoaded) Subscribe(null); }; // late Unloaded after a reparent: still live
     }
 
     /// <summary>The EQ panel view model (<c>AppRowViewModel.EQ</c>, Jam Room input EQ …).</summary>
@@ -366,7 +366,7 @@ public sealed partial class EQPanel : UserControl
         }
         if (_autoSpectrum is null)
         {
-            _autoSpectrum = new SpectrumView();
+            _autoSpectrum = new SpectrumView { BarOpacity = 0.2 };
             SpectrumHost.Children.Insert(0, _autoSpectrum);
         }
         _autoSpectrum.AppId = appId;

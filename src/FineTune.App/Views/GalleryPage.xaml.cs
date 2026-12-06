@@ -71,7 +71,8 @@ public sealed partial class GalleryPage : UserControl
         foreach (MaterialColorRole role in SwatchRoles)
         {
             SolidColorBrush fill = ThemeService.Current.GetBrush(role, this);
-            var label = M3Typography.Create(M3TypeRole.LabelSmall, role.ToString());
+            var label = M3Typography.Create(M3TypeRole.LabelSmall,
+                System.Text.RegularExpressions.Regex.Replace(role.ToString(), "(?<=[a-z])(?=[A-Z])", " "));
             label.Foreground = new SolidColorBrush(ReadableOn(fill.Color));
             label.TextWrapping = TextWrapping.Wrap;
             label.MaxLines = 2;

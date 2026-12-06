@@ -4,6 +4,7 @@
 using System.ComponentModel;
 using FineTune.DesignSystem;
 using FineTune.Material;
+using FineTune.Material.ColorScience;
 using FineTune.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -15,7 +16,7 @@ namespace FineTune.Components;
 /// <summary>
 /// Horizontal Material VU meter for the Jam Room: 8 rounded pills on the spec thresholds
 /// (−40 −30 −20 −14 −10 −6 −3 0 dBFS) fed by a <see cref="VUMeterBallistics"/>; green ×4, yellow ×2, orange, red
-/// (semantic colours harmonized to the seed), held-peak pill lit, the rest <c>M3VuUnlit</c>. Decorative for
+/// (semantic colours harmonized to the seed), held-peak pill lit, the rest OutlineVariant (visible on the Filled card). Decorative for
 /// Narrator except for its <see cref="AutomationProperties.NameProperty"/> (the level text lives next to it).
 /// </summary>
 public sealed partial class JamLevelMeter : UserControl
@@ -59,6 +60,9 @@ public sealed partial class JamLevelMeter : UserControl
         };
         Unloaded += (_, _) =>
         {
+            // Reparenting (Jam Room one/two-column switch) can raise a late Unloaded after the new Loaded: keep the
+            // ballistics and theme subscriptions while still in the live tree.
+            if (IsLoaded) return;
             Subscribe(null);
             if (_themeHooked)
             {
@@ -129,7 +133,9 @@ public sealed partial class JamLevelMeter : UserControl
         int lit = meter?.LitSegments ?? 0;
         int peak = meter?.PeakSegment ?? -1;
         var theme = ThemeService.Current;
-        var unlit = theme.GetBrush("M3VuUnlit", this);
+        // M3VuUnlit is SurfaceContainerHighest, the Filled Jam card's own colour: unlit pills vanished (an idle meter
+        // looked like an empty row). OutlineVariant stays visible on the card in light and dark.
+        var unlit = theme.GetBrush(MaterialColorRole.OutlineVariant, this);
         for (int i = 0; i < _pills.Length; i++)
         {
             bool on = i < lit || i == peak;

@@ -157,7 +157,7 @@ pwsh scripts/package-release.ps1 -NoVelopack
 
 Notes:
 
-- `vpk` (the Velopack CLI) is installed on demand into `.tools/vpk` as a .NET tool, pinned to the
+- `vpk` (the Velopack CLI) is installed on demand into `<tools>/vpk` (`FINETUNE_TOOLS_DIR`, default `D:\FineTune-cache\tools` when present, else `.tools`) as a .NET tool, pinned to the
   `Velopack` package version used by the app.
 - Builds are reproducible: zip entries are sorted and time-stamped with `SOURCE_DATE_EPOCH` (the
   last commit time by default), and managed builds are deterministic.

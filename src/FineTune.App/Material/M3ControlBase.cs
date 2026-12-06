@@ -137,6 +137,9 @@ public abstract partial class M3ControlBase : UserControl
 
     private void OnUnloadedBase(object sender, RoutedEventArgs e)
     {
+        // Reparenting (Children.Clear + Add in the same tick) can raise a late Unloaded after the new Loaded; the
+        // control is still in the live tree then and must keep following the theme.
+        if (IsLoaded) return;
         if (_themeSubscribed)
         {
             Theme.ThemeChanged -= OnThemeChangedHandler;

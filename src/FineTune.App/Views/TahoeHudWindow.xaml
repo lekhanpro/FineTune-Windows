@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Copyright (C) 2026 FineTune for Windows contributors. Derived from ronitsingh10/FineTune (C) 2026 Ronit Singh. -->
 <!--
-  Tahoe volume HUD, Material 3 Expressive "volume pill": 300 × 72 DIP, corner radius 36 (full), surfaceContainerHigh.
+  Tahoe volume HUD, Material 3 Expressive "volume pill": 300 × 72 DIP, corner radius 36 (full), surfaceContainerLow (so the secondaryContainer inactive track and tonal button read clearly in light theme).
   Device HUD (interactive): 48 DIP tonal icon button (mute toggle, error colours while muted or at 0 %), title +
   tabular percentage, M3Slider (drag, wheel = volume step).
   Per-app HUDs (read-only, click-through window): 48 DIP secondaryContainer disc with the app icon (generic app glyph
@@ -21,7 +21,7 @@
     <Grid
         x:Name="RootGrid"
         AutomationProperties.Name="{x:Bind ViewModel.AccessibleText, Mode=OneWay}"
-        Background="{ThemeResource M3SurfaceContainerHigh}"
+        Background="{ThemeResource M3SurfaceContainerLow}"
         CornerRadius="36">
 
         <Grid

@@ -64,6 +64,7 @@ public sealed partial class M3LoadingIndicator : UserControl
         };
         Unloaded += (_, _) =>
         {
+            if (IsLoaded) return; // late Unloaded after a reparent (Children.Clear + Add): still in the live tree
             ThemeService.Current.ThemeChanged -= OnThemeChanged;
             Stop();
         };

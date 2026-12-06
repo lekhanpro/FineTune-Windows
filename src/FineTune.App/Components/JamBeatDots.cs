@@ -54,6 +54,7 @@ public sealed partial class JamBeatDots : UserControl
         };
         Unloaded += (_, _) =>
         {
+            if (IsLoaded) return; // late Unloaded after a reparent (Children.Clear + Add): still in the live tree
             if (_themeHooked)
             {
                 ThemeService.Current.ThemeChanged -= OnThemeChanged;

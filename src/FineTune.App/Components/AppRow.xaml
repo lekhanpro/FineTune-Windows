@@ -60,28 +60,37 @@
                         Label="{x:Bind ViewModel.OpenAppText, Mode=OneWay}" />
 
                     <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
+                        <!-- Left-aligned Grid (not a horizontal StackPanel) so the name is width-constrained and
+                             trims with an ellipsis while the recording dot stays right after it. -->
+                        <Grid HorizontalAlignment="Left" ColumnSpacing="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
                             <TextBlock
                                 x:Name="NameText"
                                 Style="{StaticResource M3BodyMedium}"
                                 Foreground="{ThemeResource M3OnSurface}"
                                 TextWrapping="NoWrap"
+                                TextTrimming="CharacterEllipsis"
                                 MaxLines="1"
                                 Text="{x:Bind ViewModel.DisplayName, Mode=OneWay}" />
                             <m3:MaterialIcon
                                 x:Name="RecordingDot"
+                                Grid.Column="1"
                                 VerticalAlignment="Center"
                                 Size="10"
                                 Fill="True"
                                 IsHitTestVisible="False"
                                 Foreground="{ThemeResource M3Error}"
                                 Visibility="Collapsed" />
-                        </StackPanel>
+                        </Grid>
                         <TextBlock
                             x:Name="SubtitleText"
                             Style="{StaticResource M3LabelSmall}"
                             Foreground="{ThemeResource M3OnSurfaceVariant}"
                             TextWrapping="NoWrap"
+                            TextTrimming="CharacterEllipsis"
                             MaxLines="1"
                             Text="{x:Bind ViewModel.RoutingSubtitle, Mode=OneWay}"
                             Visibility="{x:Bind ds:XamlHelpers.Visible(ViewModel.HasRoutingSubtitle), Mode=OneWay, FallbackValue=Collapsed}" />

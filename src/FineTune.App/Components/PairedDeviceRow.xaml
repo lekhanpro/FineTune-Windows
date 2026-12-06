@@ -38,7 +38,7 @@
 
             <TextBlock x:Name="NameText"
                        Grid.Column="1"
-                       Style="{StaticResource M3BodyLarge}"
+                       Style="{StaticResource M3BodyMedium}"
                        VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis"
                        MaxLines="1" />

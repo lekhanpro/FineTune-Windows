@@ -174,7 +174,11 @@ public sealed partial class DeviceRow : UserControl
         NameText.Foreground = theme.GetBrush(selected ? MaterialColorRole.OnSecondaryContainer : MaterialColorRole.OnSurface, this);
         SubtitleText.Foreground = theme.GetBrush(selected ? MaterialColorRole.OnSecondaryContainer : MaterialColorRole.OnSurfaceVariant, this);
         // The M3 inactive track is secondaryContainer: keep it visible on the selected (secondaryContainer) surface.
-        VolumeSlider.InactiveRole = selected ? MaterialColorRole.SurfaceContainerLowest : MaterialColorRole.SecondaryContainer;
+        // surfaceContainerLowest read as a white (light) / black (dark) hole in the tonal card: use a tonal step instead
+        // (outlineVariant on the light card, the recessed surfaceContainerHighest on the dark one).
+        VolumeSlider.InactiveRole = !selected
+            ? MaterialColorRole.SecondaryContainer
+            : ActualTheme == ElementTheme.Dark ? MaterialColorRole.SurfaceContainerHighest : MaterialColorRole.OutlineVariant;
     }
 
     private void UpdateToolTips()
