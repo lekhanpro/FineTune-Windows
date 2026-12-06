@@ -18,7 +18,7 @@ PVOID __cdecl operator new(size_t Size, POOL_FLAGS PoolFlags, ULONG Tag) noexcep
    cannot happen in kernel mode; required to silence C4291). */
 void __cdecl operator delete(PVOID Pointer, POOL_FLAGS PoolFlags, ULONG Tag);
 
-void __cdecl operator delete(_Pre_maybenull_ __drv_freesMem(Mem) PVOID Pointer);
+// operator delete(PVOID) is provided by stdunk.lib.
 void __cdecl operator delete(_Pre_maybenull_ __drv_freesMem(Mem) PVOID Pointer, _In_ size_t Size);
 void __cdecl operator delete[](_Pre_maybenull_ __drv_freesMem(Mem) PVOID Pointer);
 void __cdecl operator delete[](_Pre_maybenull_ __drv_freesMem(Mem) PVOID Pointer, _In_ size_t Size);

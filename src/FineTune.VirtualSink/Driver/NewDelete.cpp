@@ -26,13 +26,8 @@ void __cdecl operator delete(PVOID Pointer, POOL_FLAGS PoolFlags, ULONG Tag)
     }
 }
 
-void __cdecl operator delete(_Pre_maybenull_ __drv_freesMem(Mem) PVOID Pointer)
-{
-    if (Pointer != NULL)
-    {
-        ExFreePool(Pointer);
-    }
-}
+// The unsized operator delete(PVOID) comes from PortCls stdunk.lib (built with
+// _NEW_DELETE_OPERATORS_); defining it here as well fails with LNK2005.
 
 void __cdecl operator delete(_Pre_maybenull_ __drv_freesMem(Mem) PVOID Pointer, _In_ size_t Size)
 {
