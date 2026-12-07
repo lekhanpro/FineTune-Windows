@@ -71,7 +71,7 @@ jobs:
       BUILD_DIR: build/engine/${{ matrix.arch }}/${{ matrix.config }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: MSVC developer environment (${{ matrix.msvc_arch }})
         uses: ilammy/msvc-dev-cmd@v1
@@ -79,7 +79,7 @@ jobs:
           arch: ${{ matrix.msvc_arch }}
 
       - name: CMake + Ninja
-        uses: lukka/get-cmake@v3.31.6
+        uses: lukka/get-cmake@v4.5.1
 
       - name: Configure
         run: |
@@ -146,7 +146,7 @@ jobs:
 
       - name: Upload engine
         if: matrix.config == 'Release'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: engine-${{ matrix.arch }}-Release
           path: artifacts/engine/
@@ -155,7 +155,7 @@ jobs:
 
       - name: Upload ctest results
         if: always() && matrix.run_tests
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: engine-tests-${{ matrix.arch }}-${{ matrix.config }}
           path: ${{ env.BUILD_DIR }}/ctest-junit.xml
@@ -182,10 +182,10 @@ jobs:
         shell: pwsh
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up .NET 8
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '8.0.x'
           cache: true
@@ -194,7 +194,7 @@ jobs:
             Directory.Build.props
 
       - name: Download engine (${{ matrix.arch }})
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: engine-${{ matrix.arch }}-Release
           path: build/engine-bin/${{ matrix.arch }}
@@ -222,7 +222,7 @@ jobs:
 
       - name: Upload test results and coverage
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: app-tests-${{ matrix.arch }}
           path: TestResults/
@@ -236,14 +236,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: verify-licenses.ps1
         shell: pwsh
         run: ./scripts/verify-licenses.ps1
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
 
