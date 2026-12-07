@@ -107,12 +107,12 @@ jobs:
         shell: pwsh
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.version.outputs.tag }}
 
       - name: Set up MSBuild
-        uses: microsoft/setup-msbuild@v2
+        uses: microsoft/setup-msbuild@v3
 
       - name: Ensure Windows Driver Kit
         run: |
@@ -144,7 +144,7 @@ jobs:
           Get-ChildItem $out | Format-Table Name, Length
 
       - name: Upload driver package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: driver-${{ matrix.arch }}
           path: artifacts/driver/${{ matrix.arch }}/
@@ -174,7 +174,7 @@ jobs:
       FT_VERSION: ${{ needs.version.outputs.version }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.version.outputs.tag }}
           fetch-depth: 0
@@ -185,17 +185,17 @@ jobs:
           arch: ${{ matrix.msvc_arch }}
 
       - name: CMake + Ninja
-        uses: lukka/get-cmake@v3.31.6
+        uses: lukka/get-cmake@v4.5.1
 
       - name: Set up .NET 8
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '8.0.x'
 
       - name: Download driver package (optional)
         id: driver
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: driver-${{ matrix.arch }}
           path: artifacts/driver/${{ matrix.arch }}
@@ -234,7 +234,7 @@ jobs:
           Remove-Item dist/${{ matrix.arch }}/SHA256SUMS.txt -ErrorAction SilentlyContinue
 
       - name: Upload release files
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.arch }}
           path: dist/${{ matrix.arch }}/
@@ -254,12 +254,12 @@ jobs:
       attestations: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.version.outputs.tag }}
 
       - name: Download release files
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: release-*
           path: staging
@@ -295,12 +295,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Checksum generation failed.' }
 
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: 'dist/*'
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.version.outputs.tag }}
           name: FineTune for Windows ${{ needs.version.outputs.version }}
@@ -362,13 +362,13 @@ jobs:
 
       - name: Checkout
         if: env.SCOOP_BUCKET_TOKEN != ''
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.version.outputs.tag }}
 
       - name: Checkout bucket
         if: env.SCOOP_BUCKET_TOKEN != ''
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: lekhanpro/scoop-bucket
           token: ${{ secrets.SCOOP_BUCKET_TOKEN }}
