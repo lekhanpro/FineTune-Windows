@@ -140,12 +140,9 @@ static PCPROPERTY_ITEM FtWaveFilterProperties[] =
 
 DEFINE_PCAUTOMATION_TABLE_PROP(FtWaveFilterAutomation, FtWaveFilterProperties);
 
-static GUID FtWaveMiniportCategories[] =
-{
-    { STATICGUIDOF(KSCATEGORY_AUDIO) },
-    { STATICGUIDOF(KSCATEGORY_RENDER) },
-    { STATICGUIDOF(KSCATEGORY_REALTIME) }
-};
+// Categories are set via KSPIN descriptors (KSCATEGORY_AUDIO on pins)
+// and INF AddInterface lines; use defaults via CategoryCount=0, Categories=NULL
+// to let PortCls/AEB use the interface-registered categories.
 
 static PCFILTER_DESCRIPTOR FtWaveMiniportFilterDescriptor =
 {
@@ -159,6 +156,6 @@ static PCFILTER_DESCRIPTOR FtWaveMiniportFilterDescriptor =
     NULL,                                           /* Nodes */
     SIZEOF_ARRAY(FtWaveMiniportConnections),        /* ConnectionCount */
     FtWaveMiniportConnections,                      /* Connections */
-    SIZEOF_ARRAY(FtWaveMiniportCategories),         /* CategoryCount */
-    FtWaveMiniportCategories                        /* Categories */
+    0,                                              /* CategoryCount */
+    NULL                                            /* Categories - use defaults */
 };

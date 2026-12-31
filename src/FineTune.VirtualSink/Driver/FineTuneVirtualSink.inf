@@ -48,7 +48,7 @@ ExcludeFromSelect = *
 Include   = ks.inf, wdmaudio.inf
 Needs     = KS.Registration, WDMAUDIO.Registration
 CopyFiles = FineTune.CopyFiles
-AddReg    = FineTune.AddReg
+AddReg    = FineTune.AddReg, FineTune.Install.NT.HW
 
 [FineTune.CopyFiles]
 FineTuneVirtualSink.sys
@@ -56,6 +56,18 @@ FineTuneVirtualSink.sys
 [FineTune.AddReg]
 HKR,,AssociatedFilters,,"wdmaud"
 HKR,,Driver,,FineTuneVirtualSink.sys
+;======================================================================
+; Hardware class registration (required for AudioEndpointBuilder to create
+; the device interface and mark the endpoint state). Derived from SysVAD.
+;======================================================================
+[FineTune.Install.NT.HW]
+AddReg = AUDIOHW.AddReg
+
+[AUDIOHW.AddReg]
+; FILE_DEVICE_SOUND
+HKR,,DeviceType,0x10001,0x0000001D
+; SDDL_DEVOBJ_SYS_ALL_ADM_RWX_WORLD_RWX_RES_RWX
+HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GRGWGX;;;BA)(A;;GRGWGX;;;WD)(A;;GRGWGX;;;RC)"
 HKR,Drivers,SubClasses,,"wave,mixer"
 HKR,Drivers\wave\wdmaud.drv,Driver,,wdmaud.drv
 HKR,Drivers\mixer\wdmaud.drv,Driver,,wdmaud.drv
